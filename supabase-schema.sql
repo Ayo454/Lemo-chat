@@ -20,6 +20,22 @@ ALTER TABLE public.users ADD COLUMN IF NOT EXISTS avatar_data TEXT;
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin'));
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS suspended BOOLEAN NOT NULL DEFAULT FALSE;
 
+-- Older deployments stored bcrypt salts separately; current hashes include their salt.
+DO $migration$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'users'
+      AND column_name = 'password_salt'
+      AND is_nullable = 'NO'
+  ) THEN
+    ALTER TABLE public.users ALTER COLUMN password_salt DROP NOT NULL;
+  END IF;
+END;
+$migration$;
+
 CREATE TABLE IF NOT EXISTS public.pending_registrations (
   email TEXT PRIMARY KEY,
   name TEXT NOT NULL,
