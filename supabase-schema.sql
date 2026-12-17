@@ -94,6 +94,8 @@ CREATE TABLE IF NOT EXISTS public.sessions (
   expires_at BIGINT NOT NULL,
   created_at BIGINT NOT NULL
 );
+ALTER TABLE public.sessions ADD COLUMN IF NOT EXISTS created_at BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE public.sessions ALTER COLUMN created_at DROP DEFAULT;
 CREATE INDEX IF NOT EXISTS sessions_user_id_idx ON public.sessions(user_id);
 
 CREATE TABLE IF NOT EXISTS public.contacts (
