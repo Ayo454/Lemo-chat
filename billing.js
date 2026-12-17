@@ -4,6 +4,10 @@
   const from = params.get("from") === "web" ? "web" : "app";
   const state = { numbers: [], countryCode: null, paymentConfigured: false, pendingPlan: null };
 
+  if (from === "web") {
+    const mobileNav = $(".billing-mobile-nav");
+    if (mobileNav) mobileNav.hidden = true;
+  }
   $("#back-link").href = from === "web" ? "/dahbord" : "/app";
   $("#back-link").textContent = from === "web" ? "← Back to chats" : "← Back to app";
 

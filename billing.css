@@ -76,8 +76,10 @@ progress::-moz-progress-bar { border-radius: 9px; background: #687f52; }
 .loading, .empty-state { padding: 18px; color: #7a8574; font-size: 12px; }
 .billing-footer { display: flex; justify-content: space-between; gap: 14px; margin-top: 42px; padding: 17px 0; border-top: 1px solid #e5e9e1; color: #889182; font-size: 10px; }
 .billing-footer a { color: #5d6e50; font-weight: 700; }
+.billing-mobile-nav { display: none; }
 
 @media (max-width: 680px) {
+  body { padding-bottom: 66px; }
   .billing-header { height: 60px; padding: 0 18px; }
   .billing-main { width: min(100% - 28px, 540px); padding-top: 30px; }
   .top-grid, .country-card { grid-template-columns: 1fr; }
@@ -87,4 +89,8 @@ progress::-moz-progress-bar { border-radius: 9px; background: #687f52; }
   .number-row .primary-button { grid-column: 1 / -1; width: 100%; }
   .number-group-heading { padding: 14px 12px; }
   .billing-footer { flex-direction: column; }
+  .billing-mobile-nav { position: fixed; z-index: 30; right: 0; bottom: 0; left: 0; display: flex; justify-content: space-around; padding: 8px 5px max(8px, env(safe-area-inset-bottom)); border-top: 1px solid #e7ece3; background: rgba(251,252,249,.97); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  .billing-mobile-nav a { display: grid; min-width: 52px; justify-items: center; gap: 3px; color: #7d897d; font-size: 9px; }
+  .billing-mobile-nav a span { font-size: 17px; }
+  .billing-mobile-nav a.selected { color: #536b43; font-weight: 700; }
 }
