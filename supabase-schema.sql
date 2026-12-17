@@ -96,6 +96,20 @@ CREATE TABLE IF NOT EXISTS public.sessions (
 );
 ALTER TABLE public.sessions ADD COLUMN IF NOT EXISTS created_at BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE public.sessions ALTER COLUMN created_at DROP DEFAULT;
+DO $migration$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'sessions'
+      AND column_name = 'role'
+      AND is_nullable = 'NO'
+  ) THEN
+    ALTER TABLE public.sessions ALTER COLUMN role DROP NOT NULL;
+  END IF;
+END;
+$migration$;
 CREATE INDEX IF NOT EXISTS sessions_user_id_idx ON public.sessions(user_id);
 
 CREATE TABLE IF NOT EXISTS public.contacts (
