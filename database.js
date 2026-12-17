@@ -5,13 +5,18 @@ if (!connectionString) {
   throw new Error("SUPABASE_DB_URL is required. Add the Supabase PostgreSQL connection string to the environment.");
 }
 
+const databaseUrl = new URL(connectionString);
+for (const parameter of ["ssl", "sslmode", "sslrootcert", "sslcert", "sslkey"]) {
+  databaseUrl.searchParams.delete(parameter);
+}
+
 const ssl = { rejectUnauthorized: true };
 if (process.env.SUPABASE_SSL_CA) {
   ssl.ca = process.env.SUPABASE_SSL_CA.replace(/\\n/g, "\n");
 }
 
 const pool = new Pool({
-  connectionString,
+  connectionString: databaseUrl.toString(),
   ssl,
   max: 10
 });
