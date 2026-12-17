@@ -7,12 +7,16 @@ Luma is a messaging app with verified email registration, contacts, conversation
 Requirements: Node.js 20 or newer and a Supabase project.
 
 1. In a new Supabase project, run [`supabase-schema.sql`](./supabase-schema.sql). It creates the tables and indexes the server uses and enables row-level security.
-2. Copy `.env.example` to `.env`. Set `SUPABASE_DB_URL` to your Supabase PostgreSQL connection string. Use the Supabase session pooler connection string if your host cannot reach the direct database address.
+2. Copy `.env.example` to `.env`. Set `SUPABASE_DB_URL` to your Supabase PostgreSQL connection string. Use the Supabase session pooler connection string if your host cannot reach the direct database address. If the connection reports an untrusted certificate, set `SUPABASE_SSL_CA` to the Supabase database root certificate PEM.
 3. Add your Brevo API key and a sender verified in Brevo as `BREVO_API_KEY` and `BREVO_SENDER_EMAIL`. Set `EMAIL_VERIFICATION_SECRET` to a long random value (for example, generate one with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`). Keep `.env` private.
 4. Run `npm install`, then `npm start` (or `npm.cmd install` and `npm.cmd start` in PowerShell).
 5. Open <http://127.0.0.1:3000> and create an account.
 
 The server checks for the Supabase `users` table before it starts. Existing SQLite data in `data/` is not uploaded or migrated; the Supabase database starts with the data entered after deployment.
+
+### If PostgreSQL reports a certificate error
+
+The server verifies the database TLS certificate. In Supabase, download the root certificate from **Project Settings → Database → SSL Configuration**, then set `SUPABASE_SSL_CA` to the certificate's full PEM contents in Render. The server continues verifying the certificate; do not disable certificate validation to work around this error.
 
 ### If Supabase reports a missing column
 
