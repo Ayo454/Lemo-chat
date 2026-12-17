@@ -55,7 +55,7 @@ The protected **Billing & numbers** section lets administrators set a 30-day pla
 
 The repository includes a Render Blueprint in [`render.yaml`](./render.yaml) and Netlify configuration in [`netlify.toml`](./netlify.toml).
 
-1. Create a Supabase project and run `supabase-schema.sql` in its SQL Editor.
+1. Create a Supabase project and run `supabase-schema.sql` in its SQL Editor. When the schema changes, run the updated SQL in Supabase again; Render deployments do not apply database migrations.
 2. Create a Render Web Service from this repository using the Blueprint. The frontend and backend are served together at `https://lemo-chat.onrender.com`; its relative `/api` and Socket.IO requests use this host automatically. Set `SUPABASE_PROJECT_ID` to your Supabase project reference and `SUPABASE_SECRET_KEY` to a server-side secret API key. Set the Brevo API key and verified sender, plus `PAYSTACK_SECRET_KEY` if enabling payments, in Render's environment settings. Keep all credentials out of Git.
 3. Optionally import the same repository into Netlify. The publish directory is the project root; `netlify.toml` proxies `/api/*`, `/socket.io/*`, and `/admin` to `https://lemo-chat.onrender.com`. If using Netlify as the site users visit, change Render's `FRONTEND_ORIGIN` to that exact Netlify site origin so protected requests and payment return URLs match. Clean user-facing routes such as `/app` and `/billing` are rewritten to their static HTML files without changing the address bar.
 5. Verify the Netlify site can load, register with email verification, sign in, and exchange messages. Promote the trusted admin account with the SQL statement above.

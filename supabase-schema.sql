@@ -26,17 +26,21 @@ CREATE TABLE IF NOT EXISTS public.pending_registrations (
   phone TEXT NOT NULL UNIQUE,
   country_code CHAR(2),
   password_hash TEXT NOT NULL,
+  password_salt TEXT,
   code_hash TEXT NOT NULL,
   expires_at BIGINT NOT NULL,
   sent_at BIGINT NOT NULL,
   attempts INTEGER NOT NULL DEFAULT 0,
-  created_at BIGINT NOT NULL
+  created_at BIGINT NOT NULL DEFAULT 0
 );
 
 ALTER TABLE public.pending_registrations ADD COLUMN IF NOT EXISTS country_code CHAR(2);
+ALTER TABLE public.pending_registrations ADD COLUMN IF NOT EXISTS password_salt TEXT;
+ALTER TABLE public.pending_registrations ALTER COLUMN password_salt DROP NOT NULL;
 ALTER TABLE public.pending_registrations ADD COLUMN IF NOT EXISTS code_hash TEXT;
 ALTER TABLE public.pending_registrations ADD COLUMN IF NOT EXISTS sent_at BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE public.pending_registrations ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE public.pending_registrations ADD COLUMN IF NOT EXISTS created_at BIGINT NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS public.sessions (
   token_hash TEXT PRIMARY KEY,

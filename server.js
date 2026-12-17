@@ -443,10 +443,11 @@ app.post("/api/auth/register", requireSameOrigin, limitAuthAttempts, async (req,
   const passwordHash = await bcrypt.hash(password, 12);
   const code = String(crypto.randomInt(100000, 1_000_000));
   try {
+    // bcrypt embeds its salt in the hash; the empty value only supports legacy table schemas.
     await db.prepare(`
       INSERT INTO pending_registrations (
-        email, name, phone, country_code, password_hash, code_hash, expires_at, sent_at, attempts, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+        email, name, phone, country_code, password_hash, password_salt, code_hash, expires_at, sent_at, attempts, created_at
+      ) VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, 0, ?)
     `).run(email, name, phone, countryCode, passwordHash, hashEmailCode(email, code), timestamp + EMAIL_CODE_TTL_MS, timestamp, timestamp);
   } catch (error) {
     if (error.code === "23505") {
