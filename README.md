@@ -30,7 +30,7 @@ In particular, the server's `messages` table requires `conversation_id`, `sender
 
 ## Admin access and privacy
 
-The admin page is not linked in the user-facing navigation. `/admin/login` is a login-only page and accepts only accounts already assigned the `admin` role. Visiting `/admin` while signed out redirects there; after a successful admin login the admin page opens. Non-admin accounts are denied access. After creating and verifying the trusted operator's account, run this statement in the Supabase SQL Editor, using that account's email:
+The admin page is not linked in the user-facing navigation. Visit `/admin` to sign in or open the dashboard. The admin sign-in accepts only accounts already assigned the `admin` role; regular accounts cannot use the admin sign-in, and admin accounts cannot use regular user sign-in. For credentials separate from a public-site account, create and verify a dedicated operator account with its own email and strong password, then run this statement in the Supabase SQL Editor using that account's email:
 
 ```sql
 UPDATE public.users
@@ -38,7 +38,7 @@ SET role = 'admin'
 WHERE lower(email) = lower('your-email@example.com');
 ```
 
-Sign in again, then visit `/admin`. The admin APIs independently verify the user's server-side role; hiding the page link is not used as access control. The admin console shows account/site totals, recorded actions, recent statuses, and recent message contents, and can suspend non-admin accounts. Treat the admin account and Supabase secret API key as highly sensitive. Do not share production access with people who should not read users' messages.
+Sign in at `/admin` with the dedicated operator account. The admin APIs independently verify the user's server-side role; hiding the page link is not used as access control. The admin console shows account/site totals, recorded actions, recent statuses, and recent message contents, and can suspend non-admin accounts. Treat the admin account and Supabase secret API key as highly sensitive. Do not share production access with people who should not read users' messages.
 
 The protected **Billing & numbers** section lets administrators set a 30-day plan price/currency and enter real international numbers they control with monthly rental prices. Never list numbers without permission to assign them. An assigned number remains assigned after its rental expires until it is renewed or an administrator confirms the carrier has released it and manually releases it in inventory.
 

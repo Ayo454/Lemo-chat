@@ -7,7 +7,7 @@ const verificationEmail = document.querySelector("#verification-email");
 const verificationForm = document.querySelector("#verification-panel");
 const verificationCode = document.querySelector("#verification-code");
 const requestedNextPage = new URLSearchParams(window.location.search).get("next");
-const adminLoginMode = window.location.pathname === "/admin/login" || requestedNextPage === "/admin";
+const adminLoginMode = ["/admin", "/admin/login"].includes(window.location.pathname) || requestedNextPage === "/admin";
 let pendingEmail = "";
 let introTimer;
 
@@ -58,6 +58,10 @@ function showVerification(email, message = "Enter the code from your email to fi
 if (adminLoginMode) {
   const registerTab = modeTabs.find((tab) => tab.dataset.mode === "register");
   if (registerTab) registerTab.hidden = true;
+  document.title = "Administrator sign in — Luma";
+  document.querySelector(".form-card .form-eyebrow").textContent = "PRIVATE ADMIN ACCESS";
+  document.querySelector("#form-title").textContent = "Administrator sign in";
+  document.querySelector('#login-panel [type="submit"]').firstChild.textContent = "Administrator sign in ";
 }
 
 function startIntro() {

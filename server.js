@@ -574,6 +574,9 @@ app.post("/api/auth/login", requireSameOrigin, limitAuthAttempts, async (req, re
     return res.status(401).json({ error: "Email or password is incorrect." });
   }
   if (user.suspended) return res.status(403).json({ error: "This account has been disabled. Contact the site administrator." });
+  if (user.role === "admin") {
+    return res.status(403).json({ error: "Use the administrator sign-in page." });
+  }
   await createSession(user.id, res);
   await logActivity(user.id, "auth.login", "user", user.id);
   res.json({ user: publicUser(user) });
@@ -1311,14 +1314,11 @@ app.get(/^\/([a-z0-9-]+)\.html$/i, (req, res) => {
   const target = page === "index" ? "/" : `/${page}`;
   res.redirect(308, `${target}${req.url.slice(req.path.length)}`);
 });
-app.get("/admin/login", (req, res) => res.sendFile(path.join(ROOT, "getstart.html")));
+app.get("/admin/login", (req, res) => res.redirect(308, "/admin"));
 app.get("/admin", async (req, res, next) => {
   try {
     const user = await getUserFromCookieHeader(req.headers.cookie);
-    if (!user) return res.redirect(302, "/admin/login");
-    if (user.role !== "admin") {
-      return res.status(403).send("Administrator access is required.");
-    }
+    if (!user || user.role !== "admin") return res.sendFile(path.join(ROOT, "getstart.html"));
     return res.sendFile(path.join(ROOT, "admin.html"));
   } catch (error) {
     next(error);
