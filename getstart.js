@@ -108,7 +108,7 @@ accountForms.filter((form) => form.dataset.form !== "verify").forEach((form) => 
       ? "/api/admin/login"
       : form.dataset.form === "register" ? "/api/auth/register" : "/api/auth/login";
     submitButton.disabled = true;
-    if (formStatus) formStatus.textContent = "Connecting to your local account...";
+    if (formStatus) formStatus.textContent = "Connecting to your Luma account...";
 
     try {
       const response = await fetch(endpoint, {
@@ -137,7 +137,7 @@ accountForms.filter((form) => form.dataset.form !== "verify").forEach((form) => 
       if (formStatus) {
         formStatus.textContent = error instanceof Error
           ? error.message
-          : "Could not connect to the local server. Start it with npm start and try again.";
+          : "Could not connect to the Luma server. If running locally, start it with npm start and try again.";
       }
     } finally {
       submitButton.disabled = false;
