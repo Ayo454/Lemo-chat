@@ -3,13 +3,13 @@ publish = "."
 
 [[redirects]]
 from = "/api/*"
-to = "https://YOUR-RENDER-SERVICE.onrender.com/api/:splat"
+to = "https://lemo-chat.onrender.com/api/:splat"
 status = 200
 force = true
 
 [[redirects]]
 from = "/socket.io/*"
-to = "https://YOUR-RENDER-SERVICE.onrender.com/socket.io/:splat"
+to = "https://lemo-chat.onrender.com/socket.io/:splat"
 status = 200
 force = true
 
@@ -21,7 +21,7 @@ force = true
 
 [[redirects]]
 from = "/admin"
-to = "https://YOUR-RENDER-SERVICE.onrender.com/admin"
+to = "https://lemo-chat.onrender.com/admin"
 status = 200
 force = true
 

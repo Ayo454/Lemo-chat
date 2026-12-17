@@ -18,7 +18,7 @@ services:
       - key: SUPABASE_SECRET_KEY
         sync: false
       - key: FRONTEND_ORIGIN
-        sync: false
+        value: https://lemo-chat.onrender.com
       - key: BREVO_API_KEY
         sync: false
       - key: BREVO_SENDER_EMAIL
