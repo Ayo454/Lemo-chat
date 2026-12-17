@@ -42,20 +42,26 @@ ALTER TABLE public.pending_registrations ADD COLUMN IF NOT EXISTS sent_at BIGINT
 ALTER TABLE public.pending_registrations ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE public.pending_registrations ADD COLUMN IF NOT EXISTS created_at BIGINT NOT NULL DEFAULT 0;
 
--- Older deployments used a required verification_hash column.
+-- Older deployments used required columns that current registration inserts omit.
 DO $migration$
+DECLARE
+  legacy_column TEXT;
 BEGIN
-  IF EXISTS (
-    SELECT 1
-    FROM information_schema.columns
-    WHERE table_schema = 'public'
-      AND table_name = 'pending_registrations'
-      AND column_name = 'verification_hash'
-      AND is_nullable = 'NO'
-  ) THEN
-    ALTER TABLE public.pending_registrations
-      ALTER COLUMN verification_hash DROP NOT NULL;
-  END IF;
+  FOREACH legacy_column IN ARRAY ARRAY['verification_hash', 'last_sent_at'] LOOP
+    IF EXISTS (
+      SELECT 1
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'pending_registrations'
+        AND column_name = legacy_column
+        AND is_nullable = 'NO'
+    ) THEN
+      EXECUTE format(
+        'ALTER TABLE public.pending_registrations ALTER COLUMN %I DROP NOT NULL',
+        legacy_column
+      );
+    END IF;
+  END LOOP;
 END;
 $migration$;
 
