@@ -1295,7 +1295,18 @@ app.get(/^\/([a-z0-9-]+)\.html$/i, (req, res) => {
   const target = page === "index" ? "/" : `/${page}`;
   res.redirect(308, `${target}${req.url.slice(req.path.length)}`);
 });
-app.get("/admin", requireAuth, requireAdmin, (req, res) => res.sendFile(path.join(ROOT, "admin.html")));
+app.get("/admin", async (req, res, next) => {
+  try {
+    const user = await getUserFromCookieHeader(req.headers.cookie);
+    if (!user) return res.redirect(302, "/getstart?next=%2Fadmin");
+    if (user.role !== "admin") {
+      return res.status(403).send("Administrator access is required.");
+    }
+    return res.sendFile(path.join(ROOT, "admin.html"));
+  } catch (error) {
+    next(error);
+  }
+});
 app.get("/index", (req, res) => res.redirect(308, "/"));
 app.get(/^\/([a-z0-9-]+)$/i, (req, res, next) => {
   const page = req.params[0].toLowerCase();

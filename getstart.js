@@ -6,8 +6,13 @@ const formStatus = document.querySelector(".form-status");
 const verificationEmail = document.querySelector("#verification-email");
 const verificationForm = document.querySelector("#verification-panel");
 const verificationCode = document.querySelector("#verification-code");
+const requestedNextPage = new URLSearchParams(window.location.search).get("next");
 let pendingEmail = "";
 let introTimer;
+
+function postAuthDestination(user) {
+  return requestedNextPage === "/admin" && user?.role === "admin" ? "/admin" : "/dahbord";
+}
 
 function setMode(mode) {
   modeTabs.forEach((tab) => {
@@ -115,7 +120,7 @@ accountForms.filter((form) => form.dataset.form !== "verify").forEach((form) => 
         return;
       }
       sessionStorage.removeItem("luma.pendingEmail");
-      window.location.assign("/dahbord");
+      window.location.assign(postAuthDestination(result.user));
     } catch (error) {
       if (formStatus) {
         formStatus.textContent = error instanceof Error
@@ -150,10 +155,10 @@ verificationForm?.addEventListener("submit", async (event) => {
         formStatus.classList.add("is-success");
         formStatus.textContent = "Your email is verified, but we could not send the welcome email. Opening your account...";
       }
-      window.setTimeout(() => window.location.assign("/dahbord"), 1400);
+      window.setTimeout(() => window.location.assign(postAuthDestination(result.user)), 1400);
       return;
     }
-    window.location.assign("/dahbord");
+    window.location.assign(postAuthDestination(result.user));
   } catch (error) {
     if (formStatus) formStatus.textContent = error instanceof Error ? error.message : "Could not verify this email.";
   } finally {

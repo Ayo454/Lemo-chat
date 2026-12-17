@@ -30,7 +30,7 @@ In particular, the server's `messages` table requires `conversation_id`, `sender
 
 ## Admin access and privacy
 
-The admin page is not linked in the user-facing navigation. After creating and verifying the trusted operator's account, run this statement in the Supabase SQL Editor, using that account's email:
+The admin page is not linked in the user-facing navigation. Visiting `/admin` while signed out redirects to sign-in and returns an administrator to the admin page after login; non-admin accounts are denied access. After creating and verifying the trusted operator's account, run this statement in the Supabase SQL Editor, using that account's email:
 
 ```sql
 UPDATE public.users
