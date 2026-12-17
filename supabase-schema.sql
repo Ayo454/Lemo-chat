@@ -42,6 +42,23 @@ ALTER TABLE public.pending_registrations ADD COLUMN IF NOT EXISTS sent_at BIGINT
 ALTER TABLE public.pending_registrations ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE public.pending_registrations ADD COLUMN IF NOT EXISTS created_at BIGINT NOT NULL DEFAULT 0;
 
+-- Older deployments used a required verification_hash column.
+DO $migration$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'pending_registrations'
+      AND column_name = 'verification_hash'
+      AND is_nullable = 'NO'
+  ) THEN
+    ALTER TABLE public.pending_registrations
+      ALTER COLUMN verification_hash DROP NOT NULL;
+  END IF;
+END;
+$migration$;
+
 CREATE TABLE IF NOT EXISTS public.sessions (
   token_hash TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
