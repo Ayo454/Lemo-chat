@@ -121,6 +121,25 @@ CREATE TABLE IF NOT EXISTS public.contacts (
 );
 ALTER TABLE public.contacts ADD COLUMN IF NOT EXISTS created_at BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE public.contacts ALTER COLUMN created_at DROP DEFAULT;
+DO $migration$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'contacts'
+      AND column_name = 'owner_id'
+  ) AND NOT EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'contacts'
+      AND column_name = 'user_id'
+  ) THEN
+    ALTER TABLE public.contacts RENAME COLUMN owner_id TO user_id;
+  END IF;
+END;
+$migration$;
 CREATE INDEX IF NOT EXISTS contacts_contact_id_idx ON public.contacts(contact_id);
 
 CREATE TABLE IF NOT EXISTS public.conversations (
@@ -162,6 +181,9 @@ CREATE TABLE IF NOT EXISTS public.statuses (
   expires_at BIGINT NOT NULL
 );
 ALTER TABLE public.statuses ADD COLUMN IF NOT EXISTS image_data TEXT;
+ALTER TABLE public.statuses ADD COLUMN IF NOT EXISTS audience TEXT NOT NULL DEFAULT 'friends'
+  CHECK (audience IN ('friends', 'only-me', 'everyone'));
+ALTER TABLE public.statuses ALTER COLUMN audience DROP DEFAULT;
 CREATE INDEX IF NOT EXISTS statuses_expiry_idx ON public.statuses(expires_at);
 CREATE INDEX IF NOT EXISTS statuses_user_created_idx ON public.statuses(user_id, created_at DESC);
 
