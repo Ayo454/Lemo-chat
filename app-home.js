@@ -733,6 +733,14 @@
     }
   });
 
+  const appTopbar = $(".app-topbar");
+  const updatePinnedHeader = () => {
+    appTopbar.classList.toggle("is-pinned", appTopbar.getBoundingClientRect().top <= 1);
+  };
+  window.addEventListener("scroll", updatePinnedHeader, { passive: true });
+  window.addEventListener("resize", updatePinnedHeader);
+  updatePinnedHeader();
+
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault();
     state.installPrompt = event;
