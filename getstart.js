@@ -7,11 +7,12 @@ const verificationEmail = document.querySelector("#verification-email");
 const verificationForm = document.querySelector("#verification-panel");
 const verificationCode = document.querySelector("#verification-code");
 const requestedNextPage = new URLSearchParams(window.location.search).get("next");
+const adminLoginMode = window.location.pathname === "/admin/login" || requestedNextPage === "/admin";
 let pendingEmail = "";
 let introTimer;
 
 function postAuthDestination(user) {
-  return requestedNextPage === "/admin" && user?.role === "admin" ? "/admin" : "/dahbord";
+  return adminLoginMode && user?.role === "admin" ? "/admin" : "/dahbord";
 }
 
 function setMode(mode) {
@@ -25,7 +26,7 @@ function setMode(mode) {
     form.hidden = form.dataset.form !== mode;
   });
 
-  if (formTabs) formTabs.hidden = mode === "verify";
+  if (formTabs) formTabs.hidden = mode === "verify" || adminLoginMode;
   if (formStatus) {
     formStatus.textContent = "";
     formStatus.classList.remove("is-success");
@@ -52,6 +53,11 @@ function showVerification(email, message = "Enter the code from your email to fi
   if (formStatus) formStatus.textContent = message;
   verificationCode.value = "";
   verificationCode.focus({ preventScroll: true });
+}
+
+if (adminLoginMode) {
+  const registerTab = modeTabs.find((tab) => tab.dataset.mode === "register");
+  if (registerTab) registerTab.hidden = true;
 }
 
 function startIntro() {
@@ -98,7 +104,9 @@ accountForms.filter((form) => form.dataset.form !== "verify").forEach((form) => 
     const submitButton = form.querySelector('[type="submit"]');
     const formData = new FormData(form);
     const payload = Object.fromEntries(formData.entries());
-    const endpoint = form.dataset.form === "register" ? "/api/auth/register" : "/api/auth/login";
+    const endpoint = adminLoginMode
+      ? "/api/admin/login"
+      : form.dataset.form === "register" ? "/api/auth/register" : "/api/auth/login";
     submitButton.disabled = true;
     if (formStatus) formStatus.textContent = "Connecting to your local account...";
 
@@ -117,6 +125,10 @@ accountForms.filter((form) => form.dataset.form !== "verify").forEach((form) => 
       if (!response.ok) throw new Error(result.error || "Account request failed.");
       if (form.dataset.form === "register" && result.verificationRequired) {
         showVerification(result.email);
+        return;
+      }
+      if (adminLoginMode && result.user?.role !== "admin") {
+        if (formStatus) formStatus.textContent = "Administrator access is required.";
         return;
       }
       sessionStorage.removeItem("luma.pendingEmail");
@@ -197,7 +209,8 @@ document.querySelector("#change-verification-email")?.addEventListener("click", 
 });
 
 const savedEmail = sessionStorage.getItem("luma.pendingEmail");
-if (savedEmail) showVerification(savedEmail, "Enter the 6-digit code we sent to continue.");
+if (adminLoginMode) showForm("login");
+else if (savedEmail) showVerification(savedEmail, "Enter the 6-digit code we sent to continue.");
 else startIntro();
 window.populateCountrySelect(document.querySelector("#register-country"))
   .catch((error) => { if (formStatus) formStatus.textContent = error.message; });

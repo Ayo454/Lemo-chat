@@ -26,6 +26,12 @@ status = 200
 force = true
 
 [[redirects]]
+from = "/admin/login"
+to = "https://lemo-chat.onrender.com/admin/login"
+status = 200
+force = true
+
+[[redirects]]
 from = "/index.html"
 to = "/"
 status = 301

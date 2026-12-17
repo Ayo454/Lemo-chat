@@ -578,6 +578,21 @@ app.post("/api/auth/login", requireSameOrigin, limitAuthAttempts, async (req, re
   res.json({ user: publicUser(user) });
 });
 
+app.post("/api/admin/login", requireSameOrigin, limitAuthAttempts, async (req, res) => {
+  const email = typeof req.body.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  const password = typeof req.body.password === "string" ? req.body.password : "";
+  if (email.length > 254 || password.length > 128) {
+    return res.status(401).json({ error: "Email or password is incorrect." });
+  }
+  const user = await db.prepare("SELECT * FROM users WHERE email = ?").get(email);
+  if (!user || user.role !== "admin" || user.suspended || !(await bcrypt.compare(password, user.password_hash))) {
+    return res.status(401).json({ error: "Email or password is incorrect." });
+  }
+  await createSession(user.id, res);
+  await logActivity(user.id, "auth.admin_login", "user", user.id);
+  res.json({ user: publicUser(user) });
+});
+
 app.get("/api/auth/me", requireAuth, (req, res) => res.json({ user: publicUser(req.user) }));
 
 app.get("/api/billing/me", requireAuth, async (req, res) => {
@@ -1295,10 +1310,11 @@ app.get(/^\/([a-z0-9-]+)\.html$/i, (req, res) => {
   const target = page === "index" ? "/" : `/${page}`;
   res.redirect(308, `${target}${req.url.slice(req.path.length)}`);
 });
+app.get("/admin/login", (req, res) => res.sendFile(path.join(ROOT, "getstart.html")));
 app.get("/admin", async (req, res, next) => {
   try {
     const user = await getUserFromCookieHeader(req.headers.cookie);
-    if (!user) return res.redirect(302, "/getstart?next=%2Fadmin");
+    if (!user) return res.redirect(302, "/admin/login");
     if (user.role !== "admin") {
       return res.status(403).send("Administrator access is required.");
     }
