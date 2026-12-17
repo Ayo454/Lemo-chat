@@ -119,6 +119,8 @@ CREATE TABLE IF NOT EXISTS public.contacts (
   PRIMARY KEY (user_id, contact_id),
   CHECK (user_id <> contact_id)
 );
+ALTER TABLE public.contacts ADD COLUMN IF NOT EXISTS created_at BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE public.contacts ALTER COLUMN created_at DROP DEFAULT;
 CREATE INDEX IF NOT EXISTS contacts_contact_id_idx ON public.contacts(contact_id);
 
 CREATE TABLE IF NOT EXISTS public.conversations (
@@ -159,6 +161,7 @@ CREATE TABLE IF NOT EXISTS public.statuses (
   created_at BIGINT NOT NULL,
   expires_at BIGINT NOT NULL
 );
+ALTER TABLE public.statuses ADD COLUMN IF NOT EXISTS image_data TEXT;
 CREATE INDEX IF NOT EXISTS statuses_expiry_idx ON public.statuses(expires_at);
 CREATE INDEX IF NOT EXISTS statuses_user_created_idx ON public.statuses(user_id, created_at DESC);
 
@@ -243,7 +246,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS billing_orders_one_pending_number_idx
   ON public.billing_orders(phone_number_id)
   WHERE order_type = 'phone' AND status = 'pending';
 
--- Normalize legacy timestamp columns used by account creation to Unix milliseconds.
+-- Normalize legacy timestamp columns to the Unix milliseconds used by the app.
 DO $migration$
 DECLARE
   timestamp_column RECORD;
@@ -254,9 +257,29 @@ BEGIN
     WHERE table_schema = 'public'
       AND (table_name, column_name) IN (
         ('users', 'created_at'),
+        ('users', 'subscription_expires_at'),
+        ('pending_registrations', 'expires_at'),
+        ('pending_registrations', 'sent_at'),
+        ('pending_registrations', 'created_at'),
+        ('contacts', 'created_at'),
+        ('conversations', 'created_at'),
+        ('conversation_members', 'joined_at'),
+        ('conversation_members', 'last_read_at'),
+        ('messages', 'created_at'),
+        ('statuses', 'created_at'),
+        ('statuses', 'expires_at'),
+        ('user_settings', 'updated_at'),
+        ('feedback', 'created_at'),
         ('activity_logs', 'created_at'),
         ('sessions', 'expires_at'),
-        ('sessions', 'created_at')
+        ('sessions', 'created_at'),
+        ('billing_settings', 'updated_at'),
+        ('phone_numbers', 'rental_expires_at'),
+        ('phone_numbers', 'reserved_until'),
+        ('phone_numbers', 'created_at'),
+        ('phone_numbers', 'updated_at'),
+        ('billing_orders', 'created_at'),
+        ('billing_orders', 'paid_at')
       )
       AND data_type IN ('timestamp with time zone', 'timestamp without time zone')
   LOOP
