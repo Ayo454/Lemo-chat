@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f6f7f2">
+    <meta name="description" content="Create your Luma account and get closer to your people.">
+    <title>Get started — Luma</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="getstart.css">
+    <script src="country-select.js" defer></script>
+    <script src="getstart.js" defer></script>
+  </head>
+  <body class="getstart-page">
+    <header class="getstart-header">
+      <a class="getstart-brand" href="/" aria-label="Luma home"><span aria-hidden="true">✳</span>luma</a>
+      <a class="back-home" href="/"><span aria-hidden="true">←</span> Back to home</a>
+    </header>
+
+    <main class="auth-shell" data-view="welcome">
+      <section class="welcome-screen" aria-labelledby="welcome-title">
+        <div class="welcome-visual" aria-hidden="true">
+          <div class="visual-halo"></div>
+          <div class="visual-orbit orbit-a"><span></span></div>
+          <div class="visual-orbit orbit-b"><span></span></div>
+          <div class="visual-phone">
+            <div class="visual-phone-top"><span></span><i></i></div>
+            <div class="visual-contact"><span class="contact-avatar">M</span><span><b>your people</b><small>5 here now</small></span><i>•••</i></div>
+            <div class="visual-date">A LITTLE MOMENT</div>
+            <div class="visual-bubble bubble-theirs">Made it here. Wish you were too ☀</div>
+            <div class="visual-photo"><span>✦</span><i></i></div>
+            <div class="visual-bubble bubble-yours">Save me a spot ✨</div>
+            <div class="visual-compose"><span>＋</span><i>Say something nice...</i><b>↑</b></div>
+          </div>
+          <svg class="flight-trail" viewBox="0 0 500 450" aria-hidden="true">
+            <path d="M42 345C134 256 178 331 242 271S321 113 448 84"></path>
+          </svg>
+          <svg class="paper-plane" viewBox="0 0 210 170" aria-hidden="true">
+            <path class="plane-wing" d="M8 71 198 12 131 158 98 102 8 71Z"></path>
+            <path class="plane-fold" d="m98 102 100-90-67 146"></path>
+            <path class="plane-shadow" d="m98 102 33 56-8-42"></path>
+          </svg>
+          <div class="float-message float-message-one"><span class="float-icon">✿</span><span>your people<br><b>are right here</b></span></div>
+          <div class="float-message float-message-two"><span class="float-icon float-icon-peach">↗</span><span>one hello<br><b>can go anywhere</b></span></div>
+          <span class="visual-star star-one">✦</span><span class="visual-star star-two">✳</span>
+        </div>
+
+        <div class="welcome-copy">
+          <p class="form-eyebrow"><span></span> Your people are right here</p>
+          <h1 id="welcome-title">A little hello.<br><em>On its way.</em></h1>
+          <p class="welcome-description">We're getting your place ready. Your people are just a moment away.</p>
+          <p class="arrival-note"><span aria-hidden="true"></span> Opening your account form</p>
+          <button class="skip-intro" type="button" data-skip-intro>Skip animation <span aria-hidden="true">↗</span></button>
+          <div class="welcome-footnote"><span aria-hidden="true">✳</span> A softer place to stay in touch.</div>
+        </div>
+      </section>
+
+      <section class="form-screen" aria-labelledby="form-title" aria-live="polite">
+        <div class="form-card">
+          <button class="form-back" type="button" data-back><span aria-hidden="true">←</span> Back</button>
+          <p class="form-eyebrow"><span></span> A little closer starts here</p>
+          <h1 id="form-title">Welcome to<br><em>your people.</em></h1>
+          <div class="form-tabs" role="tablist" aria-label="Choose an account option">
+            <button id="register-tab" type="button" role="tab" aria-selected="true" aria-controls="register-panel" data-mode="register">Create account</button>
+            <button id="login-tab" type="button" role="tab" aria-selected="false" aria-controls="login-panel" data-mode="login" tabindex="-1">Log in</button>
+          </div>
+
+          <form id="register-panel" class="account-form" role="tabpanel" aria-labelledby="register-tab" data-form="register">
+            <label for="register-name">Full name</label>
+            <input id="register-name" name="name" type="text" autocomplete="name" placeholder="Your name" required>
+
+            <label for="register-email">Email address</label>
+            <input id="register-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+
+            <label for="register-country">Country/region for your phone number</label>
+            <select id="register-country" name="countryCode" required>
+              <option value="">Loading countries…</option>
+            </select>
+
+            <label for="register-phone">Phone number</label>
+            <input id="register-phone" name="phone" type="tel" autocomplete="tel" placeholder="+1 555 123 4567" required>
+
+            <label for="register-password">Password</label>
+            <div class="password-field">
+              <input id="register-password" name="password" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" required>
+              <button type="button" class="password-toggle" aria-label="Show password" aria-pressed="false" aria-controls="register-password">Show</button>
+            </div>
+            <button class="auth-primary form-submit" type="submit">Create account <span aria-hidden="true">↗</span></button>
+          </form>
+
+          <form id="login-panel" class="account-form" role="tabpanel" aria-labelledby="login-tab" data-form="login" hidden>
+            <label for="login-email">Email address</label>
+            <input id="login-email" name="email" type="email" autocomplete="username" placeholder="you@example.com" required>
+
+            <label for="login-password">Password</label>
+            <div class="password-field">
+              <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Your password" required>
+              <button type="button" class="password-toggle" aria-label="Show password" aria-pressed="false" aria-controls="login-password">Show</button>
+            </div>
+            <button class="auth-primary form-submit" type="submit">Log in <span aria-hidden="true">↗</span></button>
+          </form>
+
+          <form id="verification-panel" class="account-form" data-form="verify" hidden>
+            <p class="verification-copy">We sent a 6-digit code to <strong id="verification-email"></strong>. It expires in 10 minutes.</p>
+            <label for="verification-code">Verification code</label>
+            <input id="verification-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required>
+            <button class="auth-primary form-submit" type="submit">Verify email <span aria-hidden="true">↗</span></button>
+            <div class="verification-actions">
+              <button class="auth-link" id="resend-verification-code" type="button">Resend code</button>
+              <button class="auth-link" id="change-verification-email" type="button">Use another email</button>
+            </div>
+          </form>
+          <p class="form-status" role="status" aria-live="polite"></p>
+          <p class="privacy-note">Your email is verified before your account is created. Passwords are hashed, and account, chat and status data are stored securely for this Luma service.</p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="getstart-footer">
+      <span>© 2026 Luma</span>
+      <span>Made for being together.</span>
+    </footer>
+  </body>
+</html>

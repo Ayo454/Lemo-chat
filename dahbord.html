@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#111b21">
+    <meta name="description" content="Chat with your people and share a Luma status.">
+    <title>Chats — Luma</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="dashboard.css">
+    <script src="/socket.io/socket.io.js" defer></script>
+    <script src="dashboard.js" defer></script>
+  </head>
+  <body class="dashboard-page">
+    <div class="dashboard-shell">
+      <aside class="sidebar" aria-label="Chats and statuses">
+        <header class="sidebar-header">
+          <a class="dashboard-brand" href="/" aria-label="Luma home"><span aria-hidden="true">✳</span>luma</a>
+          <span class="demo-badge">Local server</span>
+          <button class="profile-menu-button" type="button" id="open-settings" aria-label="Open profile and settings">
+            <span class="avatar is-own" id="sidebar-profile-avatar" aria-hidden="true">Y</span>
+            <span class="profile-menu-chevron" aria-hidden="true">⌄</span>
+          </button>
+        </header>
+
+        <div class="sidebar-tools">
+          <label class="search-box">
+            <span aria-hidden="true">⌕</span>
+            <input id="chat-search" type="search" placeholder="Search chats" autocomplete="off" aria-label="Search chats">
+          </label>
+          <div class="chat-filters" role="group" aria-label="Filter chats">
+            <button type="button" class="filter-chip is-active" data-filter="all" aria-pressed="true">All</button>
+            <button type="button" class="filter-chip" data-filter="unread" aria-pressed="false">Unread</button>
+            <button type="button" class="filter-chip" data-filter="favorites" aria-pressed="false">Favorites</button>
+            <a class="new-chat-button" id="new-chat" href="/new-chat" aria-label="Start a new chat">+</a>
+          </div>
+        </div>
+
+        <section class="status-section" aria-labelledby="status-heading">
+          <div class="section-title-row">
+            <h2 id="status-heading">Status</h2>
+            <button class="subtle-button" type="button" id="add-status" aria-label="Create a status">＋</button>
+          </div>
+          <div class="status-list" id="status-list"></div>
+        </section>
+
+        <section class="chats-section" aria-labelledby="chats-heading">
+          <div class="section-title-row chats-title">
+            <h2 id="chats-heading">Chats</h2>
+            <span id="chat-count" class="chat-count"></span>
+          </div>
+          <div class="chat-list" id="chat-list" aria-live="polite"></div>
+          <p class="empty-list" id="empty-list" hidden>No chats match that search.</p>
+        </section>
+
+        <p class="sidebar-disclaimer">Messages and statuses are saved to this Luma server.</p>
+      </aside>
+
+      <main class="conversation" aria-label="Conversation">
+        <header class="conversation-header">
+          <button type="button" class="back-to-chats" id="back-to-chats" aria-label="Back to chats">←</button>
+          <span class="avatar conversation-avatar" id="active-avatar" aria-hidden="true"></span>
+          <div class="conversation-person">
+            <h1 id="active-name">Choose a chat</h1>
+            <p id="active-presence">Your conversations will appear here</p>
+          </div>
+          <div class="conversation-actions">
+              <button type="button" class="call-action" id="toggle-favorite" aria-label="Add conversation to favorites" aria-pressed="false"><span aria-hidden="true">☆</span><span>Favorite</span></button>
+              <button type="button" class="call-action" id="start-voice-call" aria-label="Start voice call"><span aria-hidden="true">☎</span><span>Voice</span></button>
+              <button type="button" class="call-action" id="start-video-call" aria-label="Start video call"><span aria-hidden="true">▣</span><span>Video</span></button>
+            <span class="local-indicator"><i></i> Live</span>
+          </div>
+        </header>
+
+        <div class="demo-notice" id="app-notice" role="status">Your chats will appear here.</div>
+        <section class="message-list" id="message-list" aria-label="Messages" aria-live="polite"></section>
+
+        <form class="message-composer" id="message-form">
+          <label class="message-input-wrap">
+            <span aria-hidden="true">＋</span>
+            <input id="message-input" name="message" type="text" placeholder="Write a message" maxlength="1000" autocomplete="off" aria-label="Write a message">
+          </label>
+          <button type="submit" class="send-button" aria-label="Send message" title="Send message">↑</button>
+        </form>
+      </main>
+    </div>
+
+    <section class="settings-view" id="settings-view" aria-label="Profile and settings" hidden>
+      <header class="settings-header">
+        <button class="settings-back" id="close-settings" type="button" aria-label="Back to chats">←</button>
+        <h1 id="settings-heading">Your profile</h1>
+      </header>
+      <main class="settings-content">
+        <label class="settings-search">
+          <span aria-hidden="true">⌕</span>
+          <input id="settings-search" type="search" placeholder="Search settings" autocomplete="off" aria-label="Search settings">
+        </label>
+
+        <aside class="notification-banner" id="notification-banner">
+          <span class="notification-icon" aria-hidden="true">♧</span>
+          <div><strong>Choose your notifications</strong><p>Get a preview of messages, groups and status updates.</p></div>
+          <button type="button" id="open-notifications">Choose now</button>
+          <button class="banner-close" type="button" id="dismiss-notifications" aria-label="Dismiss notification prompt">×</button>
+        </aside>
+
+        <section class="profile-summary" aria-label="Your profile">
+          <button class="share-thought" type="button" id="share-thought">Share a thought</button>
+          <span class="avatar profile-avatar is-own" id="settings-avatar" aria-hidden="true">Y</span>
+          <h2 id="profile-display-name">Your profile</h2>
+          <p id="profile-about">A softer place to stay in touch.</p>
+        </section>
+
+        <nav class="settings-list" id="settings-list" aria-label="Settings">
+          <a class="settings-item" href="/profile" data-search="profile name picture username">
+            <span class="settings-icon" aria-hidden="true">♙</span><span><strong>Profile</strong><small>Name, profile picture, about</small></span><span class="settings-arrow" aria-hidden="true">›</span>
+          </a>
+          <a class="settings-item" href="/account" data-search="account security phone email">
+            <span class="settings-icon" aria-hidden="true">⚿</span><span><strong>Account</strong><small>Security and account details</small></span><span class="settings-arrow" aria-hidden="true">›</span>
+          </a>
+          <a class="settings-item" href="/billing?from=web" data-search="plan subscription messages limit foreign international phone numbers">
+            <span class="settings-icon" aria-hidden="true">◎</span><span><strong>Plan &amp; numbers</strong><small>Message allowance and international numbers</small></span><span class="settings-arrow" aria-hidden="true">›</span>
+          </a>
+          <a class="settings-item" href="/privacy" data-search="privacy blocked contacts disappearing messages">
+            <span class="settings-icon" aria-hidden="true">♧</span><span><strong>Privacy</strong><small>Read receipts and status audience</small></span><span class="settings-arrow" aria-hidden="true">›</span>
+          </a>
+          <a class="settings-item" href="/chats" data-search="chats theme wallpaper">
+            <span class="settings-icon" aria-hidden="true">▤</span><span><strong>Chats</strong><small>Chat background and preferences</small></span><span class="settings-arrow" aria-hidden="true">›</span>
+          </a>
+          <a class="settings-item" href="/notifications" data-search="notifications messages groups calls sounds">
+            <span class="settings-icon" aria-hidden="true">♧</span><span><strong>Notifications</strong><small>Messages, groups and sounds</small></span><span class="settings-arrow" aria-hidden="true">›</span>
+          </a>
+          <a class="settings-item" href="/keyboard-shortcuts" data-search="keyboard shortcuts quick actions">
+            <span class="settings-icon" aria-hidden="true">⌨</span><span><strong>Keyboard shortcuts</strong><small>Quick actions</small></span><span class="settings-arrow" aria-hidden="true">›</span>
+          </a>
+          <a class="settings-item" href="/help" data-search="help feedback contact privacy policy">
+            <span class="settings-icon" aria-hidden="true">?</span><span><strong>Help and feedback</strong><small>Help centre and feedback</small></span><span class="settings-arrow" aria-hidden="true">›</span>
+          </a>
+          <button class="settings-item logout-item" type="button" data-setting="logout" data-search="log out sign out">
+            <span class="settings-icon" aria-hidden="true">↪</span><span><strong>Log out</strong><small>Return to the welcome page</small></span><span class="settings-arrow" aria-hidden="true">›</span>
+          </button>
+        </nav>
+        <p class="settings-empty" id="settings-empty" hidden>No settings match that search.</p>
+
+        <p class="settings-disclaimer">Luma · Settings are saved to your account.</p>
+      </main>
+    </section>
+
+    <dialog class="status-dialog" id="status-dialog" aria-labelledby="status-dialog-title">
+      <form id="status-form">
+        <div class="dialog-heading">
+          <div>
+            <p class="dialog-kicker">A little moment</p>
+            <h2 id="status-dialog-title">Create a status</h2>
+          </div>
+          <button type="button" class="dialog-close" data-close-status aria-label="Close">×</button>
+        </div>
+        <label for="status-text">What would you like to share?</label>
+        <textarea id="status-text" name="status" rows="4" maxlength="280" placeholder="Share a thought with your friends..." aria-describedby="status-help"></textarea>
+        <label for="status-image" class="upload-label">Add a photo <span>(optional, up to 5 MB)</span></label>
+        <input id="status-image" name="image" type="file" accept="image/*">
+        <p class="dialog-help" id="status-help">Statuses are saved for 24 hours and shared with your chosen audience.</p>
+        <p class="dialog-error" id="status-error" role="status"></p>
+        <button class="send-status-button" type="submit">Share status <span aria-hidden="true">↗</span></button>
+      </form>
+    </dialog>
+
+    <dialog class="status-dialog status-viewer" id="status-viewer" aria-labelledby="status-view-name">
+      <div class="status-view-header">
+        <span class="avatar" id="status-view-avatar" aria-hidden="true"></span>
+        <div><h2 id="status-view-name"></h2><p id="status-view-time">Just now</p></div>
+        <button type="button" class="dialog-close" data-close-viewer aria-label="Close status">×</button>
+      </div>
+      <div class="status-view-content" id="status-view-content"></div>
+    </dialog>
+
+    <dialog class="call-dialog" id="call-dialog" aria-labelledby="call-title">
+      <header class="call-header">
+        <div>
+          <p class="dialog-kicker">LUMA CALL</p>
+          <h2 id="call-title">Video call</h2>
+          <p id="call-status" role="status">Connecting...</p>
+        </div>
+        <button type="button" class="dialog-close" id="close-call" aria-label="Close call">×</button>
+      </header>
+      <div class="call-stage">
+        <section class="call-remote-tile" aria-label="Other participant preview">
+          <span class="avatar" id="call-remote-avatar" aria-hidden="true"></span>
+          <video class="call-video" id="call-remote-video" autoplay playsinline muted hidden></video>
+          <h3 id="call-remote-name">Friend</h3>
+          <span class="profile-avatar-badge" id="remote-profile-avatar-badge" hidden>Profile avatar · static</span>
+          <p id="remote-placeholder">Waiting for the other person to connect.</p>
+          <span class="remote-placeholder-badge" id="remote-placeholder-badge">Connecting</span>
+        </section>
+        <section class="call-local-tile" aria-label="Your local camera preview">
+          <video class="call-video" id="call-local-video" autoplay playsinline muted hidden></video>
+          <div class="camera-placeholder" id="camera-placeholder"><span aria-hidden="true">◉</span><strong>Camera preview is off</strong><small>Turn on the camera to see your local preview.</small></div>
+          <p class="video-label" id="local-video-label">You · live camera</p>
+        </section>
+        <section class="screen-share-tile" id="screen-share-tile" aria-label="Your screen share preview" hidden>
+          <video id="screen-share-video" autoplay playsinline muted></video>
+          <p class="video-label">Screen share</p>
+        </section>
+      </div>
+      <audio id="call-remote-audio" autoplay></audio>
+      <p class="call-disclaimer">Calls use encrypted peer-to-peer WebRTC media. Your call is not recorded by Luma.</p>
+      <div class="call-effects">
+        <label class="camera-effects-toggle"><input id="allow-camera-effects" type="checkbox"><span>Allow live camera filters</span></label>
+        <label class="camera-filter-label" id="camera-filter-label" hidden for="camera-filter">Filter
+          <select id="camera-filter">
+            <option value="none">Original</option>
+            <option value="warm">Warm</option>
+            <option value="mono">Monochrome</option>
+            <option value="soft">Soft</option>
+          </select>
+        </label>
+      </div>
+      <p class="call-effect-note">Filters only affect your live preview. Profile avatar mode sends a clearly labeled still image and does not imitate your expressions.</p>
+      <div class="call-reactions" aria-label="Call reactions">
+        <span>React</span>
+        <button type="button" data-call-reaction="👍" aria-label="React with thumbs up">👍</button>
+        <button type="button" data-call-reaction="❤️" aria-label="React with heart">❤️</button>
+        <button type="button" data-call-reaction="😂" aria-label="React with laughter">😂</button>
+        <button type="button" data-call-reaction="👏" aria-label="React with applause">👏</button>
+        <span id="call-reaction-feedback" role="status"></span>
+      </div>
+      <div class="call-controls" aria-label="Call controls">
+        <button type="button" class="call-control" id="toggle-microphone" aria-pressed="false"><span aria-hidden="true">🎙</span><span>Mic off</span></button>
+        <button type="button" class="call-control" id="toggle-camera" aria-pressed="false"><span aria-hidden="true">◉</span><span>Camera off</span></button>
+        <button type="button" class="call-control" id="toggle-profile-avatar" aria-pressed="false" disabled><span aria-hidden="true">◉</span><span>Profile avatar</span></button>
+        <button type="button" class="call-control" id="share-screen" aria-pressed="false"><span aria-hidden="true">▣</span><span>Share screen</span></button>
+        <button type="button" class="call-control end-call" id="end-call"><span aria-hidden="true">×</span><span>End call</span></button>
+      </div>
+    </dialog>
+
+    <dialog class="call-dialog incoming-call-dialog" id="incoming-call-dialog" aria-labelledby="incoming-call-title">
+      <header class="call-header">
+        <div>
+          <p class="dialog-kicker">INCOMING CALL</p>
+          <h2 id="incoming-call-title">Call from a contact</h2>
+          <p id="incoming-call-mode">Voice call</p>
+        </div>
+      </header>
+      <div class="incoming-call-actions">
+        <button class="call-control end-call" id="reject-incoming-call" type="button">Decline</button>
+        <button class="call-control" id="accept-incoming-call" type="button">Accept</button>
+      </div>
+    </dialog>
+
+    <dialog class="picture-viewer" id="picture-viewer" aria-labelledby="picture-viewer-name">
+      <header class="picture-viewer-header">
+        <div><p>PROFILE PICTURE</p><h2 id="picture-viewer-name">Profile picture</h2></div>
+        <button type="button" class="dialog-close" id="close-picture-viewer" aria-label="Close picture">×</button>
+      </header>
+      <div class="picture-viewer-stage">
+        <img id="picture-viewer-image" alt="">
+        <span id="picture-viewer-fallback" aria-hidden="true" hidden></span>
+      </div>
+    </dialog>
+  </body>
+</html>

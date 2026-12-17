@@ -1,0 +1,170 @@
+[build]
+publish = "."
+
+[[redirects]]
+from = "/api/*"
+to = "https://YOUR-RENDER-SERVICE.onrender.com/api/:splat"
+status = 200
+force = true
+
+[[redirects]]
+from = "/socket.io/*"
+to = "https://YOUR-RENDER-SERVICE.onrender.com/socket.io/:splat"
+status = 200
+force = true
+
+[[redirects]]
+from = "/admin.html"
+to = "/admin"
+status = 301
+force = true
+
+[[redirects]]
+from = "/admin"
+to = "https://YOUR-RENDER-SERVICE.onrender.com/admin"
+status = 200
+force = true
+
+[[redirects]]
+from = "/index.html"
+to = "/"
+status = 301
+force = true
+
+[[redirects]]
+from = "/index"
+to = "/"
+status = 301
+force = true
+
+[[redirects]]
+from = "/account.html"
+to = "/account"
+status = 301
+force = true
+
+[[redirects]]
+from = "/app.html"
+to = "/app"
+status = 301
+force = true
+
+[[redirects]]
+from = "/billing.html"
+to = "/billing"
+status = 301
+force = true
+
+[[redirects]]
+from = "/chats.html"
+to = "/chats"
+status = 301
+force = true
+
+[[redirects]]
+from = "/dahbord.html"
+to = "/dahbord"
+status = 301
+force = true
+
+[[redirects]]
+from = "/getstart.html"
+to = "/getstart"
+status = 301
+force = true
+
+[[redirects]]
+from = "/help.html"
+to = "/help"
+status = 301
+force = true
+
+[[redirects]]
+from = "/keyboard-shortcuts.html"
+to = "/keyboard-shortcuts"
+status = 301
+force = true
+
+[[redirects]]
+from = "/new-chat.html"
+to = "/new-chat"
+status = 301
+force = true
+
+[[redirects]]
+from = "/notifications.html"
+to = "/notifications"
+status = 301
+force = true
+
+[[redirects]]
+from = "/privacy.html"
+to = "/privacy"
+status = 301
+force = true
+
+[[redirects]]
+from = "/profile.html"
+to = "/profile"
+status = 301
+force = true
+
+[[redirects]]
+from = "/account"
+to = "/account.html"
+status = 200
+
+[[redirects]]
+from = "/app"
+to = "/app.html"
+status = 200
+
+[[redirects]]
+from = "/billing"
+to = "/billing.html"
+status = 200
+
+[[redirects]]
+from = "/chats"
+to = "/chats.html"
+status = 200
+
+[[redirects]]
+from = "/dahbord"
+to = "/dahbord.html"
+status = 200
+
+[[redirects]]
+from = "/getstart"
+to = "/getstart.html"
+status = 200
+
+[[redirects]]
+from = "/help"
+to = "/help.html"
+status = 200
+
+[[redirects]]
+from = "/keyboard-shortcuts"
+to = "/keyboard-shortcuts.html"
+status = 200
+
+[[redirects]]
+from = "/new-chat"
+to = "/new-chat.html"
+status = 200
+
+[[redirects]]
+from = "/notifications"
+to = "/notifications.html"
+status = 200
+
+[[redirects]]
+from = "/privacy"
+to = "/privacy.html"
+status = 200
+
+[[redirects]]
+from = "/profile"
+to = "/profile.html"
+status = 200

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101515">
+    <title>Account settings — Luma</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="settings-pages.css">
+    <script src="settings-pages.js" defer></script>
+  </head>
+  <body class="settings-page" data-settings-page="account">
+    <header class="settings-page-header"><a class="settings-back-link" href="/dahbord?settings=1"><span aria-hidden="true">←</span> Settings</a><span class="settings-page-badge">Local account</span></header>
+    <main class="settings-page-main">
+      <p class="settings-page-kicker">Security</p>
+      <h1>Account</h1>
+      <p class="settings-page-description">Manage preferences for your locally hosted Luma account.</p>
+      <div class="settings-userline"><span class="settings-user-avatar" data-profile-avatar aria-hidden="true">LF</span><span><strong data-profile-name>Luma friend</strong><small>Account profile</small></span></div>
+      <label class="settings-control"><span><strong>Two-step verification preference</strong><small>This preference is saved but does not enable a second login factor.</small></span><input type="checkbox" data-preference="two-step-preview" data-default="false"></label>
+      <label class="settings-control"><span><strong>Security alerts preference</strong><small>Save whether you want account security alerts.</small></span><input type="checkbox" data-preference="security-alerts" data-default="true"></label>
+      <div class="settings-info"><strong>Local account service</strong><p>Passwords are hashed before storage. Email or phone verification and two-step authentication are not enabled.</p></div>
+      <footer class="settings-page-footer">Luma · Account settings</footer>
+    </main>
+  </body>
+</html>

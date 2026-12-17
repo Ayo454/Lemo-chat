@@ -1,1 +1,74 @@
-# Lemo-chat
+# Luma
+
+Luma is a messaging app with verified email registration, contacts, conversations, statuses, and one-to-one WebRTC voice/video calls. Its frontend is static HTML/CSS/JavaScript; the Express server handles authentication, realtime events, and PostgreSQL persistence in Supabase.
+
+## Run locally
+
+Requirements: Node.js 20 or newer and a Supabase project.
+
+1. In a new Supabase project, run [`supabase-schema.sql`](./supabase-schema.sql). It creates the tables and indexes the server uses and enables row-level security.
+2. Copy `.env.example` to `.env`. Set `SUPABASE_DB_URL` to your Supabase PostgreSQL connection string. Use the Supabase session pooler connection string if your host cannot reach the direct database address.
+3. Add your Brevo API key and a sender verified in Brevo as `BREVO_API_KEY` and `BREVO_SENDER_EMAIL`. Set `EMAIL_VERIFICATION_SECRET` to a long random value (for example, generate one with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`). Keep `.env` private.
+4. Run `npm install`, then `npm start` (or `npm.cmd install` and `npm.cmd start` in PowerShell).
+5. Open <http://127.0.0.1:3000> and create an account.
+
+The server checks for the Supabase `users` table before it starts. Existing SQLite data in `data/` is not uploaded or migrated; the Supabase database starts with the data entered after deployment.
+
+### If Supabase reports a missing column
+
+The schema uses `CREATE TABLE IF NOT EXISTS`, which does not alter a table that already exists. Do not drop or recreate an existing table to work around a missing-column error. In Supabase SQL Editor, run this read-only query and inspect the actual table definitions before applying a migration:
+
+```sql
+SELECT table_name, column_name, data_type, is_nullable
+FROM information_schema.columns
+WHERE table_schema = 'public'
+  AND table_name IN ('users', 'pending_registrations', 'messages', 'conversations', 'conversation_members', 'activity_logs')
+ORDER BY table_name, ordinal_position;
+```
+
+In particular, the server's `messages` table requires `conversation_id`, `sender_id`, `body`, and `created_at`. An existing table may use a different conversation key; do not add a blank `conversation_id` to historical rows without first deciding how those rows map to conversations.
+
+## Admin access and privacy
+
+The admin page is not linked in the user-facing navigation. After creating and verifying the trusted operator's account, run this statement in the Supabase SQL Editor, using that account's email:
+
+```sql
+UPDATE public.users
+SET role = 'admin'
+WHERE lower(email) = lower('your-email@example.com');
+```
+
+Sign in again, then visit `/admin`. The admin APIs independently verify the user's server-side role; hiding the page link is not used as access control. The admin console shows account/site totals, recorded actions, recent statuses, and recent message contents, and can suspend non-admin accounts. Treat the admin account and database connection string as highly sensitive. Do not share production access with people who should not read users' messages.
+
+The protected **Billing & numbers** section lets administrators set a 30-day plan price/currency and enter real international numbers they control with monthly rental prices. Never list numbers without permission to assign them. An assigned number remains assigned after its rental expires until it is renewed or an administrator confirms the carrier has released it and manually releases it in inventory.
+
+## Plans, number rentals and payments
+
+- Every account gets 500 outgoing chat messages per UTC calendar month. A successful Paystack payment activates 30 days of Luma Plus with 2,500 outgoing messages per UTC calendar month. Renewals are manual, not automatic.
+- The server checks the message quota inside a database transaction on message sends. Status updates and call signaling are not counted as chat messages.
+- Users can select a home country matching the country prefix they entered at registration. This selection is not proof of residence or phone ownership. Available phone inventory is grouped by country and excludes the account's selected home country.
+- Number rentals last 30 days. Numbers are assigned only after the backend verifies the payment directly with Paystack; the webhook signature is checked and the payment is verified again server-side.
+- Add `PAYSTACK_SECRET_KEY` only to the backend secret environment (for local testing, the ignored `.env`; in production, Render environment settings). Configure Paystack's webhook URL as `https://YOUR-RENDER-SERVICE.onrender.com/api/paystack/webhook`, or the matching Netlify proxied `/api/paystack/webhook` URL. The Paystack merchant account must have the selected currency/payment methods enabled. The admin configures the plan price and currency before users can check out.
+- Phone-number login and SMS verification are deliberately disabled. Admin-entered inventory can be browsed and rented, but real SMS delivery requires an authorized SMS/number provider integration. Do not promise users they can receive login codes until this is implemented and tested.
+
+## Deploy with Render and Netlify
+
+The repository includes a Render Blueprint in [`render.yaml`](./render.yaml) and Netlify configuration in [`netlify.toml`](./netlify.toml).
+
+1. Create a Supabase project and run `supabase-schema.sql` in its SQL Editor.
+2. Create a Render Web Service from this repository using the Blueprint. Set `SUPABASE_DB_URL` to the Supabase PostgreSQL connection string and `FRONTEND_ORIGIN` to the exact Netlify site origin, such as `https://your-site.netlify.app`. Set the Brevo API key and verified sender, plus `PAYSTACK_SECRET_KEY` if enabling payments, in Render's environment settings. Keep all credentials out of Git.
+3. After Render gives you the backend hostname, replace each `YOUR-RENDER-SERVICE.onrender.com` placeholder in `netlify.toml` with that hostname.
+4. Import the same repository into Netlify. The publish directory is the project root; the configuration proxies `/api/*`, `/socket.io/*`, and `/admin` to Render so the app's session cookie remains same-origin. Clean user-facing routes such as `/app` and `/billing` are rewritten to their static HTML files without changing the address bar.
+5. Verify the Netlify site can load, register with email verification, sign in, and exchange messages. Promote the trusted admin account with the SQL statement above.
+
+Render supplies `PORT`. The service binds to `0.0.0.0`, enforces secure cookies in production, and exposes `/api/health` for the Render health check. Socket.IO uses HTTP polling for compatibility with the Netlify proxy. Calls use WebRTC peer-to-peer media; configure a private TURN service in `ICE_SERVERS_JSON` for reliable connections across restrictive networks.
+
+## Pages
+
+- `/` is the public website and `/getstart` is the account registration/sign-in page.
+- `/dahbord` is the full messaging experience. `/app` is the independent, installable PWA with its own sign-in and in-app navigation; it does not send users through the public website.
+- `/billing` is the signed-in user page for message-plan usage, Paystack checkout and available international number rentals.
+- `/admin` is the unlinked, server-authorized administration view.
+- Other settings pages use clean routes too, such as `/profile`, `/account`, `/privacy`, `/notifications` and `/help`. Existing `.html` links redirect to their extensionless route.
+
+Install Luma from the browser's install prompt (or choose “Add to Home Screen” from the browser menu). The app shell can open offline, but signing in, live messaging and saving updates require an internet connection to the backend. Email verification codes expire after 10 minutes, can be resent once per minute, and allow five attempts before a new code is required. New verified accounts receive a welcome email through Brevo.

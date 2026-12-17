@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#111a16">
+    <title>Luma Admin</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/admin.css">
+    <script src="/country-select.js" defer></script>
+    <script src="/admin.js" defer></script>
+  </head>
+  <body>
+    <div class="admin-shell">
+      <aside class="sidebar">
+        <a class="brand" href="/" aria-label="Luma"><span>✳</span> luma <small>CONTROL</small></a>
+        <p class="side-label">WORKSPACE</p>
+        <nav class="navigation" aria-label="Admin sections">
+          <button class="nav-item active" type="button" data-section="overview"><span>◫</span> Overview</button>
+          <button class="nav-item" type="button" data-section="users"><span>♙</span> People</button>
+          <button class="nav-item" type="button" data-section="messages"><span>▤</span> Messages</button>
+          <button class="nav-item" type="button" data-section="statuses"><span>◉</span> Statuses</button>
+          <button class="nav-item" type="button" data-section="billing"><span>◎</span> Billing &amp; numbers</button>
+          <button class="nav-item" type="button" data-section="activity"><span>↗</span> Activity log</button>
+        </nav>
+        <div class="sidebar-foot">
+          <span class="live-dot"></span>
+          <span>Private admin space</span>
+        </div>
+      </aside>
+
+      <main class="main-content">
+        <header class="topbar">
+          <div>
+            <p class="eyebrow">LUMA / OPERATIONS</p>
+            <h1 id="page-title">Overview</h1>
+          </div>
+          <div class="top-actions">
+            <span id="admin-name" class="admin-name">Administrator</span>
+            <button id="refresh-button" class="icon-button" type="button" aria-label="Refresh data">↻</button>
+            <button id="logout-button" class="quiet-button" type="button">Sign out</button>
+          </div>
+        </header>
+
+        <div id="notice" class="notice" role="status" hidden></div>
+
+        <section class="panel active" data-panel="overview">
+          <div class="welcome-row">
+            <div>
+              <h2>Site pulse</h2>
+              <p>Current totals and the latest account activity.</p>
+            </div>
+            <span class="live-pill"><i></i> LIVE DATA</span>
+          </div>
+          <div id="stats-grid" class="stats-grid" aria-live="polite"></div>
+          <div class="content-card">
+            <div class="card-heading"><div><h2>Recent activity</h2><p>Latest actions across Luma</p></div><button class="text-button" type="button" data-go="activity">View all</button></div>
+            <div id="overview-activity" class="activity-list"></div>
+          </div>
+        </section>
+
+        <section class="panel" data-panel="users" hidden>
+          <div class="section-heading">
+            <div><h2>People</h2><p>Manage accounts and review basic account activity.</p></div>
+            <label class="search-box"><span>⌕</span><input id="user-search" type="search" placeholder="Search name, email or phone"></label>
+          </div>
+          <div class="content-card table-card"><div class="table-wrap">
+            <table><thead><tr><th>PERSON</th><th>CONTACT</th><th>JOINED</th><th>MESSAGES</th><th>STATUS</th><th></th></tr></thead><tbody id="users-table"></tbody></table>
+          </div></div>
+        </section>
+
+        <section class="panel" data-panel="messages" hidden>
+          <div class="section-heading"><div><h2>Messages</h2><p>Most recent messages across conversations.</p></div></div>
+          <div id="messages-list" class="record-list"></div>
+        </section>
+
+        <section class="panel" data-panel="statuses" hidden>
+          <div class="section-heading"><div><h2>Statuses</h2><p>Recent shared status updates. Image files are not shown here.</p></div></div>
+          <div id="statuses-list" class="record-list"></div>
+        </section>
+
+        <section class="panel" data-panel="billing" hidden>
+          <div class="section-heading"><div><h2>Billing &amp; numbers</h2><p>Set the 30-day plan price and manage real phone numbers you control.</p></div></div>
+          <div class="admin-billing-grid">
+            <form id="plan-config-form" class="content-card admin-form">
+              <div><h3>Messaging plan</h3><p>500 free messages/month; 2,500 messages/month while the paid plan is active.</p></div>
+              <label for="plan-price">Price for 30 days</label>
+              <input id="plan-price" type="number" min="0.01" max="1000000" step="0.01" required>
+              <label for="plan-currency">Paystack currency</label>
+              <select id="plan-currency" required></select>
+              <button class="row-action" type="submit">Save plan price</button>
+              <p class="form-help">International cards and payment channels depend on the currencies enabled for your Paystack merchant account.</p>
+            </form>
+            <form id="phone-number-form" class="content-card admin-form">
+              <div><h3>Add a number</h3><p>Enter an active, real number you control. Do not list numbers you cannot assign or receive SMS on.</p></div>
+              <label for="number-country">Country</label>
+              <select id="number-country" required><option value="">Loading countries…</option></select>
+              <label for="number-phone">International phone number</label>
+              <input id="number-phone" name="phone" type="tel" placeholder="+1…" required>
+              <label for="number-price">Monthly rental price</label>
+              <input id="number-price" type="number" min="0.01" max="1000000" step="0.01" required>
+              <button class="row-action" type="submit">Add to inventory</button>
+              <p class="form-help">Phone-number sign-in stays disabled until an SMS provider is connected.</p>
+            </form>
+          </div>
+          <div class="content-card table-card">
+            <div class="card-heading"><div><h3>Number inventory</h3><p>Assigned numbers are never recycled automatically.</p></div></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>NUMBER</th><th>COUNTRY</th><th>MONTHLY RENT</th><th>STATUS</th><th>ASSIGNMENT</th><th></th></tr></thead>
+                <tbody id="phone-numbers-table"><tr><td class="empty-state" colspan="6">Open this section to load inventory.</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel" data-panel="activity" hidden>
+          <div class="section-heading"><div><h2>Activity log</h2><p>Latest recorded account and site actions.</p></div></div>
+          <div id="activity-list" class="content-card activity-list"></div>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>

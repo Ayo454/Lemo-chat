@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101515">
+    <title>Privacy settings — Luma</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="settings-pages.css">
+    <script src="settings-pages.js" defer></script>
+  </head>
+  <body class="settings-page" data-settings-page="privacy">
+    <header class="settings-page-header"><a class="settings-back-link" href="/dahbord?settings=1"><span aria-hidden="true">←</span> Settings</a><span class="settings-page-badge">Local account</span></header>
+    <main class="settings-page-main">
+      <p class="settings-page-kicker">Your choices</p>
+      <h1>Privacy</h1>
+      <p class="settings-page-description">Adjust privacy preferences for your account.</p>
+      <div class="settings-userline"><span class="settings-user-avatar" data-profile-avatar aria-hidden="true">LF</span><span><strong data-profile-name>Luma friend</strong><small>Privacy preferences</small></span></div>
+      <label class="settings-control"><span><strong>Read receipts</strong><small>Show read receipt marks beside your sent messages.</small></span><input type="checkbox" data-preference="read-receipts" data-default="true"></label>
+      <label class="settings-control"><span><strong>Last seen</strong><small>Show contact presence labels in the conversation.</small></span><input type="checkbox" data-preference="last-seen" data-default="true"></label>
+      <label class="settings-field-label" for="status-audience">Status audience</label>
+      <select class="settings-select" id="status-audience" data-preference="status-audience" data-default="friends">
+        <option value="friends">My friends</option>
+        <option value="only-me">Only me</option>
+        <option value="everyone">Everyone</option>
+      </select>
+      <p class="settings-notice">The status audience applies to new status updates. Friend-only sharing is limited to contacts saved in Luma.</p>
+      <footer class="settings-page-footer">Luma · Privacy settings</footer>
+    </main>
+  </body>
+</html>

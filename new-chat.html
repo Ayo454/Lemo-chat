@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#111b21">
+    <meta name="description" content="Find your contacts and start a Luma conversation.">
+    <title>New chat — Luma</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="new-chat.css">
+    <script src="new-chat.js" defer></script>
+  </head>
+  <body class="new-chat-page">
+    <main class="new-chat-shell">
+      <header class="new-chat-header">
+        <a class="back-button" href="/dahbord" aria-label="Back to chats">←</a>
+        <div>
+          <p class="eyebrow">YOUR PEOPLE</p>
+          <h1>New chat</h1>
+        </div>
+        <span class="local-badge">Your contacts</span>
+      </header>
+
+      <section class="new-chat-content" aria-label="Start a conversation">
+        <label class="contact-search">
+          <span aria-hidden="true">⌕</span>
+          <input id="contact-search" type="search" placeholder="Search contacts or registered accounts" autocomplete="off" aria-label="Search contacts or registered accounts">
+        </label>
+
+        <div class="quick-actions" aria-label="Create">
+          <button type="button" class="quick-action" data-create-type="group">
+            <span class="quick-action-icon" aria-hidden="true">♧</span>
+            <span><strong>New group</strong><small>Chat with a few friends</small></span>
+            <span class="row-arrow" aria-hidden="true">›</span>
+          </button>
+          <button type="button" class="quick-action" data-create-type="contact">
+            <span class="quick-action-icon" aria-hidden="true">＋</span>
+            <span><strong>New contact</strong><small>Find someone with a Luma account</small></span>
+            <span class="row-arrow" aria-hidden="true">›</span>
+          </button>
+          <button type="button" class="quick-action" data-create-type="community">
+            <span class="quick-action-icon" aria-hidden="true">♧</span>
+            <span><strong>New community</strong><small>Bring a group together</small></span>
+            <span class="row-arrow" aria-hidden="true">›</span>
+          </button>
+        </div>
+
+        <div class="contact-heading">
+          <h2 class="list-heading">People</h2>
+          <span id="contact-count"></span>
+        </div>
+        <div class="contact-list" id="contact-list" aria-live="polite"></div>
+        <p class="empty-contacts" id="empty-contacts" hidden>No contacts match your search.</p>
+        <p class="demo-note">Search for a registered account or open one of your saved contacts.</p>
+      </section>
+    </main>
+
+    <dialog class="create-dialog" id="create-dialog" aria-labelledby="create-title">
+      <form id="create-form">
+        <div class="dialog-header">
+          <div>
+            <p class="eyebrow" id="create-kicker">LUMA CONTACTS</p>
+            <h2 id="create-title">New contact</h2>
+          </div>
+          <button class="dialog-close" type="button" id="close-create" aria-label="Close">×</button>
+        </div>
+        <p class="dialog-description" id="create-description"></p>
+        <label class="form-field" for="entry-name"><span id="entry-name-label">Name</span><input id="entry-name" name="name" maxlength="60" required autocomplete="off"></label>
+        <label class="form-field" id="phone-field" for="entry-phone"><span>Phone number <small>(optional)</small></span><input id="entry-phone" name="phone" type="tel" maxlength="30" autocomplete="tel"></label>
+        <fieldset class="member-picker" id="member-picker" hidden>
+          <legend>Add people <small>(optional)</small></legend>
+          <div id="member-options"></div>
+        </fieldset>
+        <p class="form-error" id="create-error" role="status"></p>
+        <button class="create-submit" id="create-submit" type="submit">Add contact</button>
+      </form>
+    </dialog>
+  </body>
+</html>

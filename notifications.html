@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101515">
+    <title>Notification settings — Luma</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="settings-pages.css">
+    <script src="settings-pages.js" defer></script>
+  </head>
+  <body class="settings-page" data-settings-page="notifications">
+    <header class="settings-page-header"><a class="settings-back-link" href="/dahbord?settings=1"><span aria-hidden="true">←</span> Settings</a><span class="settings-page-badge">Local account</span></header>
+    <main class="settings-page-main">
+      <p class="settings-page-kicker">Stay in the loop</p>
+      <h1>Notifications</h1>
+      <p class="settings-page-description">Save your notification preferences.</p>
+      <div class="settings-userline"><span class="settings-user-avatar" data-profile-avatar aria-hidden="true">LF</span><span><strong data-profile-name>Luma friend</strong><small>Notification preferences</small></span></div>
+      <label class="settings-control"><span><strong>Message notifications</strong><small>Show the message notification preference.</small></span><input type="checkbox" data-preference="message-notifications" data-default="true"></label>
+      <label class="settings-control"><span><strong>Group notifications</strong><small>Show the group notification preference.</small></span><input type="checkbox" data-preference="group-notifications" data-default="true"></label>
+      <label class="settings-control"><span><strong>Status updates</strong><small>Show the status notification preference.</small></span><input type="checkbox" data-preference="status-notifications" data-default="true"></label>
+      <label class="settings-control"><span><strong>Notification sounds</strong><small>Toggle the sample sound preference.</small></span><input type="checkbox" data-preference="sound-notifications" data-default="false"></label>
+      <p class="settings-notice">These preferences are saved, but browser notifications and alert delivery are not implemented yet.</p>
+      <footer class="settings-page-footer">Luma · Notification settings</footer>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101515">
+    <title>Help and feedback — Luma</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="settings-pages.css">
+    <script src="settings-pages.js" defer></script>
+  </head>
+  <body class="settings-page" data-settings-page="help">
+    <header class="settings-page-header"><a class="settings-back-link" href="/dahbord?settings=1"><span aria-hidden="true">←</span> Settings</a><span class="settings-page-badge">Local account</span></header>
+    <main class="settings-page-main">
+      <p class="settings-page-kicker">We are listening</p>
+      <h1>Help and feedback</h1>
+      <p class="settings-page-description">Send feedback about Luma to the local server.</p>
+      <div class="settings-userline"><span class="settings-user-avatar" data-profile-avatar aria-hidden="true">LF</span><span><strong data-profile-name>Luma friend</strong><small>Feedback preview</small></span></div>
+      <form class="settings-form" id="feedback-form">
+        <label for="feedback-message">Your feedback</label>
+        <textarea id="feedback-message" name="feedback" maxlength="500" placeholder="Tell us what you think..." required></textarea>
+        <button class="settings-action" type="submit">Send feedback</button>
+        <p class="settings-feedback" id="page-feedback" role="status"></p>
+      </form>
+      <p class="settings-notice">Feedback is saved on this server. It is not sent to an external service.</p>
+      <footer class="settings-page-footer">Luma · Help</footer>
+    </main>
+  </body>
+</html>

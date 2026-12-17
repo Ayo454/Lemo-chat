@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f7f1">
+    <meta name="description" content="Manage your Luma message plan and available phone numbers.">
+    <title>Plan &amp; numbers — Luma</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/billing.css">
+    <script src="/country-select.js" defer></script>
+    <script src="/billing.js" defer></script>
+  </head>
+  <body>
+    <header class="billing-header">
+      <a class="brand" href="/app" aria-label="Luma app"><span>✳</span> luma</a>
+      <a id="back-link" class="back-link" href="/app">← Back to app</a>
+    </header>
+    <main class="billing-main">
+      <section class="intro">
+        <p class="eyebrow">YOUR ACCOUNT</p>
+        <h1>Plan &amp; numbers</h1>
+        <p>Manage your monthly messages and the international numbers available to your account.</p>
+      </section>
+
+      <p id="billing-notice" class="notice" role="status" aria-live="polite" hidden></p>
+
+      <section id="signin-card" class="signin-card" hidden>
+        <h2>Sign in to manage your account</h2>
+        <p>Your plan, purchases and number inventory are private to your Luma account.</p>
+        <a class="primary-button" href="/app">Open Luma and sign in <span>→</span></a>
+      </section>
+
+      <section id="country-card" class="country-card" hidden>
+        <div><p class="eyebrow">ACCOUNT COUNTRY</p><h2>Choose your home country</h2>
+          <p>We use the country selected with your registration phone number to show numbers outside your home country.</p></div>
+        <form id="country-form">
+          <label for="account-country">Country/region</label>
+          <select id="account-country" required><option value="">Loading countries…</option></select>
+          <button class="primary-button" type="submit">Save country <span>✓</span></button>
+        </form>
+      </section>
+
+      <section id="account-content" hidden>
+        <div class="top-grid">
+          <article class="usage-card">
+            <div class="card-heading"><div><p class="eyebrow">THIS MONTH</p><h2>Message allowance</h2></div><span id="plan-badge" class="plan-badge">Free</span></div>
+            <p id="usage-copy" class="usage-copy">Loading your message usage…</p>
+            <progress id="usage-meter" max="500" value="0" aria-label="Monthly message usage"></progress>
+            <div class="usage-foot"><span id="usage-count">0 / 500 messages</span><span id="period-label"></span></div>
+            <p id="plan-expiry" class="small-copy"></p>
+          </article>
+          <article class="plan-card">
+            <p class="eyebrow">LUMA PLUS</p><h2>More room to talk</h2>
+            <p>Get up to 2,500 outgoing chat messages each calendar month. Your plan stays active for 30 days after each payment; renewal is manual.</p>
+            <div id="plan-price" class="price">Price not set</div>
+            <button id="subscribe-button" class="primary-button" type="button" disabled>Loading plan… <span>→</span></button>
+            <p class="small-copy">Checkout is handled by Paystack. International card availability depends on your merchant account settings.</p>
+          </article>
+        </div>
+
+        <section class="number-login-note">
+          <span aria-hidden="true">ⓘ</span>
+          <div><strong>Phone-number sign-in is not enabled yet.</strong>
+            <p>Numbers can be assigned and renewed here, but using one to receive login codes requires an SMS provider connected by the administrator.</p></div>
+        </section>
+
+        <section class="numbers-section">
+          <div class="section-heading">
+            <div><p class="eyebrow">INTERNATIONAL NUMBERS</p><h2>Choose a number</h2>
+              <p>Numbers are grouped by country. Each payment rents the number for 30 days. Expired assignments are not automatically given to someone else.</p></div>
+          </div>
+          <div id="owned-number" class="owned-number" hidden></div>
+          <div id="number-groups" class="number-groups"><p class="loading">Loading available numbers…</p></div>
+        </section>
+      </section>
+
+      <footer class="billing-footer">
+        <a href="/privacy">Privacy</a><span>Secure payments are processed by Paystack.</span>
+      </footer>
+    </main>
+  </body>
+</html>
