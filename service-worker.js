@@ -1,4 +1,4 @@
-const CACHE_NAME = "luma-app-shell-v10";
+const CACHE_NAME = "luma-app-shell-v11";
 const APP_SHELL = [
   "/app",
   "/app.html",
