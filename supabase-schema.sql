@@ -185,5 +185,342 @@ ALTER TABLE public.billing_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.phone_numbers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.billing_orders ENABLE ROW LEVEL SECURITY;
 
+CREATE OR REPLACE FUNCTION public.luma_execute_sql(p_statement TEXT, p_operation TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = pg_catalog, public, pg_temp
+AS $function$
+DECLARE
+  v_result JSONB;
+  v_changes BIGINT;
+  v_statement TEXT := LTRIM(p_statement);
+BEGIN
+  IF p_statement IS NULL OR OCTET_LENGTH(p_statement) > 8500000 THEN
+    RAISE EXCEPTION 'SQL statement is empty or too large.';
+  END IF;
+
+  IF p_operation IN ('get', 'all') THEN
+    IF v_statement !~* '^SELECT([[:space:]]|$)' THEN
+      RAISE EXCEPTION 'Read operations accept SELECT statements only.';
+    END IF;
+    IF v_statement !~* '\m(users|pending_registrations|sessions|contacts|conversations|conversation_members|messages|statuses|user_settings|feedback|activity_logs|billing_settings|phone_numbers|billing_orders)\M'
+      AND v_statement !~* '^SELECT[[:space:]]+1([[:space:]]|$)' THEN
+      RAISE EXCEPTION 'The query does not reference an allowed Luma table.';
+    END IF;
+    IF v_statement ~* '\m(pg_catalog|information_schema|pg_sleep|pg_read_file|pg_write_file|dblink|lo_import|lo_export)\M' THEN
+      RAISE EXCEPTION 'The query contains a restricted database reference.';
+    END IF;
+
+    EXECUTE 'SELECT COALESCE(jsonb_agg(to_jsonb(sql_result)), ''[]''::jsonb) FROM (' ||
+      p_statement || ') AS sql_result'
+      INTO v_result;
+    IF p_operation = 'get' THEN
+      RETURN v_result -> 0;
+    END IF;
+    RETURN COALESCE(v_result, '[]'::jsonb);
+  END IF;
+
+  IF p_operation = 'run' THEN
+    IF v_statement !~* '^(INSERT[[:space:]]+INTO|UPDATE|DELETE[[:space:]]+FROM)([[:space:]]|$)' THEN
+      RAISE EXCEPTION 'Write operations accept INSERT, UPDATE, or DELETE statements only.';
+    END IF;
+    IF v_statement !~* '^(INSERT[[:space:]]+INTO|UPDATE|DELETE[[:space:]]+FROM)[[:space:]]+(public\.)?(users|pending_registrations|sessions|contacts|conversations|conversation_members|messages|statuses|user_settings|feedback|activity_logs|billing_settings|phone_numbers|billing_orders)\M'
+        OR v_statement ~* '\m(pg_catalog|information_schema)\M' THEN
+      RAISE EXCEPTION 'The write does not target an allowed Luma table.';
+    END IF;
+
+    EXECUTE p_statement;
+    GET DIAGNOSTICS v_changes = ROW_COUNT;
+    RETURN jsonb_build_object('changes', v_changes);
+  END IF;
+
+  RAISE EXCEPTION 'Unsupported SQL operation.';
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.luma_finalize_registration(
+  p_user_id TEXT,
+  p_email TEXT,
+  p_created_at BIGINT
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = pg_catalog, public, pg_temp
+AS $function$
+DECLARE
+  v_pending public.pending_registrations%ROWTYPE;
+  v_user public.users%ROWTYPE;
+BEGIN
+  SELECT * INTO v_pending
+  FROM public.pending_registrations
+  WHERE email = p_email
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'No signup is waiting for verification.' USING ERRCODE = 'P0002';
+  END IF;
+
+  INSERT INTO public.users (id, name, email, phone, country_code, password_hash, created_at)
+  VALUES (p_user_id, v_pending.name, v_pending.email, v_pending.phone,
+    v_pending.country_code, v_pending.password_hash, p_created_at)
+  RETURNING * INTO v_user;
+  DELETE FROM public.pending_registrations WHERE email = p_email;
+  RETURN to_jsonb(v_user);
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.luma_add_contact(
+  p_user_id TEXT,
+  p_contact_id TEXT,
+  p_conversation_id TEXT,
+  p_created_at BIGINT
+)
+RETURNS TEXT
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = pg_catalog, public, pg_temp
+AS $function$
+DECLARE
+  v_direct_key TEXT;
+  v_conversation_id TEXT;
+BEGIN
+  IF p_user_id = p_contact_id THEN
+    RAISE EXCEPTION 'A user cannot add themselves as a contact.';
+  END IF;
+
+  INSERT INTO public.contacts (user_id, contact_id, created_at)
+  VALUES (p_user_id, p_contact_id, p_created_at)
+  ON CONFLICT (user_id, contact_id) DO NOTHING;
+  INSERT INTO public.contacts (user_id, contact_id, created_at)
+  VALUES (p_contact_id, p_user_id, p_created_at)
+  ON CONFLICT (user_id, contact_id) DO NOTHING;
+
+  IF p_user_id COLLATE "C" < p_contact_id COLLATE "C" THEN
+    v_direct_key := p_user_id || ':' || p_contact_id;
+  ELSE
+    v_direct_key := p_contact_id || ':' || p_user_id;
+  END IF;
+  INSERT INTO public.conversations (id, kind, direct_key, created_by, created_at)
+  VALUES (p_conversation_id, 'direct', v_direct_key, p_user_id, p_created_at)
+  ON CONFLICT (direct_key) DO NOTHING;
+  SELECT id INTO v_conversation_id
+  FROM public.conversations
+  WHERE direct_key = v_direct_key;
+
+  INSERT INTO public.conversation_members (conversation_id, user_id, joined_at)
+  VALUES (v_conversation_id, p_user_id, p_created_at),
+    (v_conversation_id, p_contact_id, p_created_at)
+  ON CONFLICT (conversation_id, user_id) DO NOTHING;
+  RETURN v_conversation_id;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.luma_create_group_conversation(
+  p_conversation_id TEXT,
+  p_kind TEXT,
+  p_name TEXT,
+  p_created_by TEXT,
+  p_created_at BIGINT,
+  p_member_ids TEXT[]
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = pg_catalog, public, pg_temp
+AS $function$
+DECLARE
+  v_member_id TEXT;
+BEGIN
+  IF p_kind NOT IN ('group', 'community') OR CARDINALITY(p_member_ids) < 1 OR CARDINALITY(p_member_ids) > 50 THEN
+    RAISE EXCEPTION 'Invalid group details.';
+  END IF;
+
+  INSERT INTO public.conversations (id, kind, name, created_by, created_at)
+  VALUES (p_conversation_id, p_kind, p_name, p_created_by, p_created_at);
+  INSERT INTO public.conversation_members (conversation_id, user_id, joined_at)
+  VALUES (p_conversation_id, p_created_by, p_created_at);
+
+  FOREACH v_member_id IN ARRAY p_member_ids LOOP
+    INSERT INTO public.conversation_members (conversation_id, user_id, joined_at)
+    VALUES (p_conversation_id, v_member_id, p_created_at);
+  END LOOP;
+
+  RETURN TRUE;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.luma_send_message(
+  p_user_id TEXT,
+  p_conversation_id TEXT,
+  p_message_id TEXT,
+  p_body TEXT,
+  p_created_at BIGINT,
+  p_month_start BIGINT,
+  p_free_limit INTEGER,
+  p_paid_limit INTEGER,
+  p_sender_name TEXT,
+  p_sender_avatar TEXT
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = pg_catalog, public, pg_temp
+AS $function$
+DECLARE
+  v_account public.users%ROWTYPE;
+  v_sent BIGINT;
+  v_paid BOOLEAN;
+  v_limit INTEGER;
+  v_usage JSONB;
+BEGIN
+  SELECT * INTO v_account
+  FROM public.users
+  WHERE id = p_user_id
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'User account was not found.' USING ERRCODE = 'P0002';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.conversation_members
+    WHERE conversation_id = p_conversation_id AND user_id = p_user_id
+  ) THEN
+    RAISE EXCEPTION 'Conversation not found.' USING ERRCODE = 'P0002';
+  END IF;
+
+  SELECT COUNT(*) INTO v_sent
+  FROM public.messages
+  WHERE sender_id = p_user_id AND created_at >= p_month_start;
+  v_paid := COALESCE(v_account.subscription_expires_at, 0) > p_created_at;
+  v_limit := CASE WHEN v_paid THEN p_paid_limit ELSE p_free_limit END;
+  v_usage := jsonb_build_object(
+    'plan', CASE WHEN v_paid THEN 'plus' ELSE 'free' END,
+    'sent', v_sent,
+    'limit', v_limit,
+    'remaining', GREATEST(0, v_limit - v_sent),
+    'periodStartsAt', p_month_start,
+    'subscriptionExpiresAt', v_account.subscription_expires_at
+  );
+  IF v_sent >= v_limit THEN
+    RETURN jsonb_build_object('quotaExceeded', TRUE, 'usage', v_usage);
+  END IF;
+
+  INSERT INTO public.messages (id, conversation_id, sender_id, body, created_at)
+  VALUES (p_message_id, p_conversation_id, p_user_id, p_body, p_created_at);
+
+  RETURN jsonb_build_object(
+    'message', jsonb_build_object(
+      'id', p_message_id,
+      'conversationId', p_conversation_id,
+      'body', p_body,
+      'createdAt', p_created_at,
+      'senderId', p_user_id,
+      'senderName', p_sender_name,
+      'senderAvatar', p_sender_avatar
+    ),
+    'usage', jsonb_build_object(
+      'plan', CASE WHEN v_paid THEN 'plus' ELSE 'free' END,
+      'sent', v_sent + 1,
+      'limit', v_limit,
+      'remaining', GREATEST(0, v_limit - v_sent - 1),
+      'periodStartsAt', p_month_start,
+      'subscriptionExpiresAt', v_account.subscription_expires_at
+    )
+  );
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.luma_complete_billing_order(
+  p_reference TEXT,
+  p_amount_minor BIGINT,
+  p_currency TEXT,
+  p_metadata JSONB,
+  p_timestamp BIGINT,
+  p_plan_duration_ms BIGINT,
+  p_phone_duration_ms BIGINT
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = pg_catalog, public, pg_temp
+AS $function$
+DECLARE
+  v_order public.billing_orders%ROWTYPE;
+  v_number public.phone_numbers%ROWTYPE;
+  v_changed BOOLEAN := FALSE;
+BEGIN
+  SELECT * INTO v_order
+  FROM public.billing_orders
+  WHERE reference = p_reference
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Payment reference was not found.' USING ERRCODE = 'P0002';
+  END IF;
+  IF p_amount_minor IS DISTINCT FROM v_order.amount_minor OR p_currency IS DISTINCT FROM v_order.currency THEN
+    RAISE EXCEPTION 'The confirmed payment amount or currency does not match this order.';
+  END IF;
+  IF p_metadata ->> 'order_id' IS DISTINCT FROM v_order.id
+    OR p_metadata ->> 'user_id' IS DISTINCT FROM v_order.user_id
+    OR p_metadata ->> 'order_type' IS DISTINCT FROM v_order.order_type THEN
+    RAISE EXCEPTION 'The confirmed payment metadata does not match this order.';
+  END IF;
+  IF v_order.status = 'paid' THEN
+    RETURN jsonb_build_object('order', to_jsonb(v_order), 'changed', FALSE);
+  END IF;
+  IF v_order.status <> 'pending' THEN
+    RAISE EXCEPTION 'This payment order is no longer pending.';
+  END IF;
+
+  IF v_order.order_type = 'plan' THEN
+    UPDATE public.users
+    SET subscription_expires_at = GREATEST(COALESCE(subscription_expires_at, 0), p_timestamp) + p_plan_duration_ms
+    WHERE id = v_order.user_id;
+  ELSE
+    SELECT * INTO v_number
+    FROM public.phone_numbers
+    WHERE id = v_order.phone_number_id
+    FOR UPDATE;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'The phone number for this order no longer exists.';
+    END IF;
+
+    IF v_number.assigned_user_id = v_order.user_id AND v_number.status = 'assigned' THEN
+      UPDATE public.phone_numbers
+      SET rental_expires_at = GREATEST(COALESCE(rental_expires_at, 0), p_timestamp) + p_phone_duration_ms,
+        updated_at = p_timestamp
+      WHERE id = v_number.id;
+    ELSIF v_number.status = 'reserved' AND v_number.reserved_by = v_order.user_id THEN
+      UPDATE public.phone_numbers
+      SET status = 'assigned', assigned_user_id = v_order.user_id, reserved_by = NULL,
+        reserved_until = NULL, rental_expires_at = p_timestamp + p_phone_duration_ms, updated_at = p_timestamp
+      WHERE id = v_number.id;
+    ELSE
+      RAISE EXCEPTION 'This number is no longer reserved for your order. Contact support before paying again.';
+    END IF;
+  END IF;
+
+  UPDATE public.billing_orders
+  SET status = 'paid', paid_at = p_timestamp
+  WHERE reference = p_reference
+  RETURNING * INTO v_order;
+  v_changed := TRUE;
+  RETURN jsonb_build_object('order', to_jsonb(v_order), 'changed', v_changed);
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.luma_execute_sql(TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.luma_finalize_registration(TEXT, TEXT, BIGINT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.luma_add_contact(TEXT, TEXT, TEXT, BIGINT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.luma_create_group_conversation(TEXT, TEXT, TEXT, TEXT, BIGINT, TEXT[]) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.luma_send_message(TEXT, TEXT, TEXT, TEXT, BIGINT, BIGINT, INTEGER, INTEGER, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.luma_complete_billing_order(TEXT, BIGINT, TEXT, JSONB, BIGINT, BIGINT, BIGINT) FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION public.luma_execute_sql(TEXT, TEXT) TO service_role;
+GRANT EXECUTE ON FUNCTION public.luma_finalize_registration(TEXT, TEXT, BIGINT) TO service_role;
+GRANT EXECUTE ON FUNCTION public.luma_add_contact(TEXT, TEXT, TEXT, BIGINT) TO service_role;
+GRANT EXECUTE ON FUNCTION public.luma_create_group_conversation(TEXT, TEXT, TEXT, TEXT, BIGINT, TEXT[]) TO service_role;
+GRANT EXECUTE ON FUNCTION public.luma_send_message(TEXT, TEXT, TEXT, TEXT, BIGINT, BIGINT, INTEGER, INTEGER, TEXT, TEXT) TO service_role;
+GRANT EXECUTE ON FUNCTION public.luma_complete_billing_order(TEXT, BIGINT, TEXT, JSONB, BIGINT, BIGINT, BIGINT) TO service_role;
+
 -- Promote a trusted, already-verified account by email in the Supabase SQL Editor:
 -- UPDATE public.users SET role = 'admin' WHERE lower(email) = lower('admin@example.com');

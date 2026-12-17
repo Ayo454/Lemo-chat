@@ -186,14 +186,6 @@ async function clearSession(req, res) {
   res.setHeader("Set-Cookie", `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${process.env.NODE_ENV === "production" ? "; Secure" : ""}`);
 }
 
-class MessageQuotaError extends Error {
-  constructor(usage) {
-    super(`You have reached your monthly limit of ${usage.limit.toLocaleString()} messages. Upgrade your plan or wait for the next month.`);
-    this.name = "MessageQuotaError";
-    this.usage = usage;
-  }
-}
-
 async function getBillingSetting(key, database = db) {
   const row = await database.prepare("SELECT setting_value FROM billing_settings WHERE setting_key = ?").get(key);
   return row ? row.setting_value : null;
@@ -237,54 +229,15 @@ async function completeBillingOrder(reference, paystackData) {
   if (!paystackData || paystackData.status !== "success") {
     throw new Error("Paystack has not confirmed a successful payment.");
   }
-  const complete = db.transaction(async (transactionDb) => {
-    const order = await transactionDb.prepare("SELECT * FROM billing_orders WHERE reference = ? FOR UPDATE").get(reference);
-    if (!order) throw new Error("Payment reference was not found.");
-    if (Number(paystackData.amount) !== Number(order.amount_minor) || paystackData.currency !== order.currency) {
-      throw new Error("The confirmed payment amount or currency does not match this order.");
-    }
-    if (
-      paystackData.metadata?.order_id !== order.id ||
-      paystackData.metadata?.user_id !== order.user_id ||
-      paystackData.metadata?.order_type !== order.order_type
-    ) {
-      throw new Error("The confirmed payment metadata does not match this order.");
-    }
-    if (order.status === "paid") return { order, changed: false };
-    if (order.status !== "pending") throw new Error("This payment order is no longer pending.");
-
-    const timestamp = now();
-    if (order.order_type === "plan") {
-      await transactionDb.prepare(`
-        UPDATE users
-        SET subscription_expires_at = GREATEST(COALESCE(subscription_expires_at, 0), ?) + ?
-        WHERE id = ?
-      `).run(timestamp, PAID_PLAN_DAYS * 24 * 60 * 60 * 1000, order.user_id);
-    } else {
-      const number = await transactionDb.prepare("SELECT * FROM phone_numbers WHERE id = ? FOR UPDATE").get(order.phone_number_id);
-      if (!number) throw new Error("The phone number for this order no longer exists.");
-      if (number.assigned_user_id === order.user_id && number.status === "assigned") {
-        await transactionDb.prepare(`
-          UPDATE phone_numbers
-          SET rental_expires_at = GREATEST(COALESCE(rental_expires_at, 0), ?) + ?, updated_at = ?
-          WHERE id = ?
-        `).run(timestamp, PHONE_RENTAL_DAYS * 24 * 60 * 60 * 1000, timestamp, number.id);
-      } else if (number.status === "reserved" && number.reserved_by === order.user_id) {
-        await transactionDb.prepare(`
-          UPDATE phone_numbers
-          SET status = 'assigned', assigned_user_id = ?, reserved_by = NULL, reserved_until = NULL,
-            rental_expires_at = ?, updated_at = ?
-          WHERE id = ?
-        `).run(order.user_id, timestamp + PHONE_RENTAL_DAYS * 24 * 60 * 60 * 1000, timestamp, number.id);
-      } else {
-        throw new Error("This number is no longer reserved for your order. Contact support before paying again.");
-      }
-    }
-    await transactionDb.prepare("UPDATE billing_orders SET status = 'paid', paid_at = ? WHERE reference = ?")
-      .run(timestamp, reference);
-    return { order, changed: true };
+  const result = await db.rpc("luma_complete_billing_order", {
+    p_reference: reference,
+    p_amount_minor: Number(paystackData.amount),
+    p_currency: paystackData.currency,
+    p_metadata: paystackData.metadata || {},
+    p_timestamp: now(),
+    p_plan_duration_ms: PAID_PLAN_DAYS * 24 * 60 * 60 * 1000,
+    p_phone_duration_ms: PHONE_RENTAL_DAYS * 24 * 60 * 60 * 1000
   });
-  const result = await complete();
   if (result.changed) {
     await logActivity(
       result.order.user_id,
@@ -325,24 +278,6 @@ function conversationMembers(conversationId, database = db) {
     WHERE cm.conversation_id = ?
     ORDER BY cm.joined_at, u.name
   `).all(conversationId);
-}
-
-async function createDirectConversation(transactionDb, userId, contactId) {
-  const directKey = [userId, contactId].sort().join(":");
-  const createdAt = now();
-  await transactionDb.prepare(`
-    INSERT INTO conversations (id, kind, direct_key, created_by, created_at)
-    VALUES (?, 'direct', ?, ?, ?)
-    ON CONFLICT (direct_key) DO NOTHING
-  `).run(crypto.randomUUID(), directKey, userId, createdAt);
-  const conversation = await transactionDb.prepare("SELECT id FROM conversations WHERE direct_key = ?").get(directKey);
-  const addMember = transactionDb.prepare(`
-    INSERT INTO conversation_members (conversation_id, user_id, joined_at) VALUES (?, ?, ?)
-    ON CONFLICT (conversation_id, user_id) DO NOTHING
-  `);
-  await addMember.run(conversation.id, userId, createdAt);
-  await addMember.run(conversation.id, contactId, createdAt);
-  return conversation.id;
 }
 
 async function conversationSummary(row, currentUserId) {
@@ -590,13 +525,11 @@ app.post("/api/auth/verification/confirm", requireSameOrigin, limitAuthAttempts,
 
   const userId = crypto.randomUUID();
   try {
-    await db.transaction(async (transactionDb) => {
-      await transactionDb.prepare(`
-        INSERT INTO users (id, name, email, phone, country_code, password_hash, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-      `).run(userId, pending.name, pending.email, pending.phone, pending.country_code, pending.password_hash, now());
-      await transactionDb.prepare("DELETE FROM pending_registrations WHERE email = ?").run(email);
-    })();
+    await db.rpc("luma_finalize_registration", {
+      p_user_id: userId,
+      p_email: email,
+      p_created_at: now()
+    });
   } catch (error) {
     if (error.code === "23505") {
       return res.status(409).json({ error: "An account already uses that email or phone number. Please log in instead." });
@@ -919,13 +852,12 @@ app.post("/api/contacts", requireAuth, requireSameOrigin, async (req, res) => {
   if (!contact) return res.status(404).json({ error: "That account could not be found." });
 
   const createdAt = now();
-  const conversationId = await db.transaction(async (transactionDb) => {
-    await transactionDb.prepare("INSERT INTO contacts (user_id, contact_id, created_at) VALUES (?, ?, ?) ON CONFLICT (user_id, contact_id) DO NOTHING")
-      .run(req.user.id, contactId, createdAt);
-    await transactionDb.prepare("INSERT INTO contacts (user_id, contact_id, created_at) VALUES (?, ?, ?) ON CONFLICT (user_id, contact_id) DO NOTHING")
-      .run(contactId, req.user.id, createdAt);
-    return createDirectConversation(transactionDb, req.user.id, contactId);
-  })();
+  const conversationId = await db.rpc("luma_add_contact", {
+    p_user_id: req.user.id,
+    p_contact_id: contactId,
+    p_conversation_id: crypto.randomUUID(),
+    p_created_at: createdAt
+  });
   await logActivity(req.user.id, "contact.added", "user", contactId);
   io.to(`user:${contactId}`).emit("contacts:changed");
   res.status(201).json({ contact, conversationId });
@@ -961,14 +893,14 @@ app.post("/api/conversations", requireAuth, requireSameOrigin, async (req, res) 
 
   const conversationId = crypto.randomUUID();
   const createdAt = now();
-  const createGroup = db.transaction(async (transactionDb) => {
-    await transactionDb.prepare("INSERT INTO conversations (id, kind, name, created_by, created_at) VALUES (?, ?, ?, ?, ?)")
-      .run(conversationId, kind, name, req.user.id, createdAt);
-    const addMember = transactionDb.prepare("INSERT INTO conversation_members (conversation_id, user_id, joined_at) VALUES (?, ?, ?)");
-    await addMember.run(conversationId, req.user.id, createdAt);
-    await Promise.all(validMembers.map((id) => addMember.run(conversationId, id, createdAt)));
+  await db.rpc("luma_create_group_conversation", {
+    p_conversation_id: conversationId,
+    p_kind: kind,
+    p_name: name,
+    p_created_by: req.user.id,
+    p_created_at: createdAt,
+    p_member_ids: validMembers
   });
-  await createGroup();
   await logActivity(req.user.id, "conversation.created", "conversation", conversationId, { kind, memberCount: validMembers.length + 1 });
   validMembers.forEach((id) => io.to(`user:${id}`).emit("conversations:changed"));
   const row = await db.prepare("SELECT id, kind, name, created_at FROM conversations WHERE id = ?").get(conversationId);
@@ -1000,50 +932,28 @@ app.post("/api/conversations/:conversationId/messages", requireAuth, requireSame
   const body = typeof req.body.body === "string" ? req.body.body.trim() : "";
   if (!body || body.length > 2000) return res.status(400).json({ error: "Message must be between 1 and 2000 characters." });
   if (!await isMember(conversationId, req.user.id)) return res.status(404).json({ error: "Conversation not found." });
-  let created;
-  try {
-    const createMessage = db.transaction(async (transactionDb) => {
-      const account = await transactionDb.prepare("SELECT subscription_expires_at FROM users WHERE id = ? FOR UPDATE").get(req.user.id);
-      if (!account) throw new Error("User account was not found.");
-      const createdAt = now();
-      const monthStart = getCurrentMonthStart(createdAt);
-      const paid = Number(account.subscription_expires_at || 0) > createdAt;
-      const limit = paid ? PAID_MESSAGE_LIMIT : FREE_MESSAGE_LIMIT;
-      const sentRow = await transactionDb.prepare(
-        "SELECT COUNT(*) AS count FROM messages WHERE sender_id = ? AND created_at >= ?"
-      ).get(req.user.id, monthStart);
-      const sent = Number(sentRow.count);
-      const usage = {
-        plan: paid ? "plus" : "free",
-        sent,
-        limit,
-        remaining: Math.max(0, limit - sent),
-        periodStartsAt: monthStart,
-        subscriptionExpiresAt: account.subscription_expires_at || null
-      };
-      if (sent >= limit) throw new MessageQuotaError(usage);
-      const id = crypto.randomUUID();
-      await transactionDb.prepare("INSERT INTO messages (id, conversation_id, sender_id, body, created_at) VALUES (?, ?, ?, ?, ?)")
-        .run(id, conversationId, req.user.id, body, createdAt);
-      return {
-        message: {
-          id,
-          conversationId,
-          body,
-          createdAt,
-          senderId: req.user.id,
-          senderName: req.user.name,
-          senderAvatar: req.user.avatar_data || null
-        },
-        usage: { ...usage, sent: sent + 1, remaining: Math.max(0, limit - sent - 1) }
-      };
+  const createdAt = now();
+  const monthStart = getCurrentMonthStart(createdAt);
+  const id = crypto.randomUUID();
+  const created = await db.rpc("luma_send_message", {
+    p_user_id: req.user.id,
+    p_conversation_id: conversationId,
+    p_message_id: id,
+    p_body: body,
+    p_created_at: createdAt,
+    p_month_start: monthStart,
+    p_free_limit: FREE_MESSAGE_LIMIT,
+    p_paid_limit: PAID_MESSAGE_LIMIT,
+    p_sender_name: req.user.name,
+    p_sender_avatar: req.user.avatar_data || null
+  });
+  if (created.quotaExceeded) {
+    const usage = created.usage;
+    return res.status(429).json({
+      error: `You have reached your monthly limit of ${usage.limit.toLocaleString()} messages. Upgrade your plan or wait for the next month.`,
+      code: "MESSAGE_QUOTA_EXCEEDED",
+      usage
     });
-    created = await createMessage();
-  } catch (error) {
-    if (error instanceof MessageQuotaError) {
-      return res.status(429).json({ error: error.message, code: "MESSAGE_QUOTA_EXCEEDED", usage: error.usage });
-    }
-    throw error;
   }
   await logActivity(req.user.id, "message.sent", "conversation", conversationId, { messageId: created.message.id });
   io.to(`conversation:${conversationId}`).emit("message:new", created.message);
@@ -1211,16 +1121,15 @@ app.put("/api/admin/billing-settings", requireAuth, requireAdmin, requireSameOri
   if (!planPriceMinor) return res.status(400).json({ error: "Enter a plan price greater than zero." });
   if (!currency) return res.status(400).json({ error: "Choose a supported Paystack currency." });
   const timestamp = now();
-  await db.transaction(async (transactionDb) => {
-    const saveSetting = transactionDb.prepare(`
-      INSERT INTO billing_settings (setting_key, setting_value, updated_by, updated_at)
-      VALUES (?, ?, ?, ?)
-      ON CONFLICT (setting_key) DO UPDATE
-      SET setting_value = excluded.setting_value, updated_by = excluded.updated_by, updated_at = excluded.updated_at
-    `);
-    await saveSetting.run("plan_price_minor", String(planPriceMinor), req.user.id, timestamp);
-    await saveSetting.run("currency", currency, req.user.id, timestamp);
-  })();
+  await db.prepare(`
+    INSERT INTO billing_settings (setting_key, setting_value, updated_by, updated_at)
+    VALUES (?, ?, ?, ?), (?, ?, ?, ?)
+    ON CONFLICT (setting_key) DO UPDATE
+    SET setting_value = excluded.setting_value, updated_by = excluded.updated_by, updated_at = excluded.updated_at
+  `).run(
+    "plan_price_minor", String(planPriceMinor), req.user.id, timestamp,
+    "currency", currency, req.user.id, timestamp
+  );
   await logActivity(req.user.id, "billing.settings_updated", "billing", "plan", { planPriceMinor, currency });
   res.json({ planPriceMinor, currency });
 });
@@ -1374,7 +1283,8 @@ const hiddenStaticPaths = new Set([
   "/package.json",
   "/package-lock.json",
   "/.gitignore",
-  "/.env.example"
+  "/.env.example",
+  "/supabase-sql.js"
 ]);
 app.get(/^\/([a-z0-9-]+)\.html$/i, (req, res) => {
   const page = req.params[0].toLowerCase();
@@ -1611,7 +1521,7 @@ async function initializeSocket(socket) {
 db.checkReady().then(() => {
   server.listen(PORT, HOST, () => {
     console.log(`Luma server listening on ${HOST}:${PORT}`);
-    console.log("Using Supabase PostgreSQL.");
+    console.log("Using Supabase API.");
   });
 }).catch((error) => {
   console.error("Could not start Luma. Confirm Supabase is reachable and supabase-schema.sql has been run.", error);
@@ -1621,7 +1531,7 @@ db.checkReady().then(() => {
 function shutdown() {
   io.close();
   db.close().catch((error) => {
-    console.error("Could not close the Supabase database pool cleanly:", error);
+    console.error("Could not close the Supabase API client cleanly:", error);
     process.exitCode = 1;
   });
 }

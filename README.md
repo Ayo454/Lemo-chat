@@ -1,22 +1,18 @@
 # Luma
 
-Luma is a messaging app with verified email registration, contacts, conversations, statuses, and one-to-one WebRTC voice/video calls. Its frontend is static HTML/CSS/JavaScript; the Express server handles authentication, realtime events, and PostgreSQL persistence in Supabase.
+Luma is a messaging app with verified email registration, contacts, conversations, statuses, and one-to-one WebRTC voice/video calls. Its frontend is static HTML/CSS/JavaScript; the Express server handles authentication, realtime events, and data access through Supabase's server-side API.
 
 ## Run locally
 
 Requirements: Node.js 20 or newer and a Supabase project.
 
-1. In a new Supabase project, run [`supabase-schema.sql`](./supabase-schema.sql). It creates the tables and indexes the server uses and enables row-level security.
-2. Copy `.env.example` to `.env`. Set `SUPABASE_DB_URL` to your Supabase PostgreSQL connection string. Use the Supabase session pooler connection string if your host cannot reach the direct database address. If the connection reports an untrusted certificate, set `SUPABASE_SSL_CA` to the Supabase database root certificate PEM.
+1. In a new Supabase project, run [`supabase-schema.sql`](./supabase-schema.sql). It creates the tables, indexes, and restricted server RPC functions used by the app.
+2. Copy `.env.example` to `.env`. Set `SUPABASE_PROJECT_ID` to your project reference and `SUPABASE_SECRET_KEY` to a server-side secret API key from the Supabase dashboard. The project ID is also accepted as a full `SUPABASE_URL` if preferred.
 3. Add your Brevo API key and a sender verified in Brevo as `BREVO_API_KEY` and `BREVO_SENDER_EMAIL`. Set `EMAIL_VERIFICATION_SECRET` to a long random value (for example, generate one with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`). Keep `.env` private.
 4. Run `npm install`, then `npm start` (or `npm.cmd install` and `npm.cmd start` in PowerShell).
 5. Open <http://127.0.0.1:3000> and create an account.
 
-The server checks for the Supabase `users` table before it starts. Existing SQLite data in `data/` is not uploaded or migrated; the Supabase database starts with the data entered after deployment.
-
-### If PostgreSQL reports a certificate error
-
-The server verifies the database TLS certificate. In Supabase, download the root certificate from **Project Settings → Database → SSL Configuration**, then set `SUPABASE_SSL_CA` to the certificate's full PEM contents in Render. The server continues verifying the certificate; do not disable certificate validation to work around this error.
+The server checks for the required Supabase tables and RPC functions before it starts. Its restricted SQL RPC and atomic messaging, registration, and billing functions are executable only by `service_role`. The secret key is only used by the backend and bypasses row-level security, so never put it in browser code or commit it. Existing SQLite data in `data/` is not uploaded or migrated; the Supabase database starts with the data entered after deployment.
 
 ### If Supabase reports a missing column
 
@@ -42,7 +38,7 @@ SET role = 'admin'
 WHERE lower(email) = lower('your-email@example.com');
 ```
 
-Sign in again, then visit `/admin`. The admin APIs independently verify the user's server-side role; hiding the page link is not used as access control. The admin console shows account/site totals, recorded actions, recent statuses, and recent message contents, and can suspend non-admin accounts. Treat the admin account and database connection string as highly sensitive. Do not share production access with people who should not read users' messages.
+Sign in again, then visit `/admin`. The admin APIs independently verify the user's server-side role; hiding the page link is not used as access control. The admin console shows account/site totals, recorded actions, recent statuses, and recent message contents, and can suspend non-admin accounts. Treat the admin account and Supabase secret API key as highly sensitive. Do not share production access with people who should not read users' messages.
 
 The protected **Billing & numbers** section lets administrators set a 30-day plan price/currency and enter real international numbers they control with monthly rental prices. Never list numbers without permission to assign them. An assigned number remains assigned after its rental expires until it is renewed or an administrator confirms the carrier has released it and manually releases it in inventory.
 
@@ -60,7 +56,7 @@ The protected **Billing & numbers** section lets administrators set a 30-day pla
 The repository includes a Render Blueprint in [`render.yaml`](./render.yaml) and Netlify configuration in [`netlify.toml`](./netlify.toml).
 
 1. Create a Supabase project and run `supabase-schema.sql` in its SQL Editor.
-2. Create a Render Web Service from this repository using the Blueprint. Set `SUPABASE_DB_URL` to the Supabase PostgreSQL connection string and `FRONTEND_ORIGIN` to the exact Netlify site origin, such as `https://your-site.netlify.app`. Set the Brevo API key and verified sender, plus `PAYSTACK_SECRET_KEY` if enabling payments, in Render's environment settings. Keep all credentials out of Git.
+2. Create a Render Web Service from this repository using the Blueprint. Set `SUPABASE_PROJECT_ID` to your Supabase project reference and `SUPABASE_SECRET_KEY` to a server-side secret API key. Set `FRONTEND_ORIGIN` to the exact Netlify site origin, such as `https://your-site.netlify.app`. Set the Brevo API key and verified sender, plus `PAYSTACK_SECRET_KEY` if enabling payments, in Render's environment settings. Keep all credentials out of Git.
 3. After Render gives you the backend hostname, replace each `YOUR-RENDER-SERVICE.onrender.com` placeholder in `netlify.toml` with that hostname.
 4. Import the same repository into Netlify. The publish directory is the project root; the configuration proxies `/api/*`, `/socket.io/*`, and `/admin` to Render so the app's session cookie remains same-origin. Clean user-facing routes such as `/app` and `/billing` are rewritten to their static HTML files without changing the address bar.
 5. Verify the Netlify site can load, register with email verification, sign in, and exchange messages. Promote the trusted admin account with the SQL statement above.

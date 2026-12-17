@@ -2,7 +2,7 @@
   "name": "luma-messenger",
   "version": "1.0.0",
   "private": true,
-  "description": "Luma messaging service with Supabase PostgreSQL persistence",
+  "description": "Luma messaging service backed by the Supabase API",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -13,12 +13,12 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.1",
     "bcryptjs": "^3.0.2",
     "dotenv": "^16.6.1",
     "express": "^5.1.0",
     "helmet": "^8.1.0",
     "libphonenumber-js": "^1.13.19",
-    "pg": "^8.23.1",
     "socket.io": "^4.8.1"
   }
 }

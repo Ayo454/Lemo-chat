@@ -13,9 +13,9 @@ services:
         value: 0.0.0.0
       - key: COOKIE_SECURE
         value: "true"
-      - key: SUPABASE_DB_URL
+      - key: SUPABASE_PROJECT_ID
         sync: false
-      - key: SUPABASE_SSL_CA
+      - key: SUPABASE_SECRET_KEY
         sync: false
       - key: FRONTEND_ORIGIN
         sync: false
