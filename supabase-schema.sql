@@ -15,6 +15,10 @@ CREATE TABLE IF NOT EXISTS public.users (
 
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS country_code CHAR(2);
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS subscription_expires_at BIGINT;
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS about TEXT NOT NULL DEFAULT 'A softer place to stay in touch.';
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS avatar_data TEXT;
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin'));
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS suspended BOOLEAN NOT NULL DEFAULT FALSE;
 
 CREATE TABLE IF NOT EXISTS public.pending_registrations (
   email TEXT PRIMARY KEY,
