@@ -55,6 +55,7 @@ const ALLOWED_SETTINGS = new Set([
 ]);
 
 const app = express();
+app.set("trust proxy", 1);
 const server = http.createServer(app);
 const io = new Server(server, {
   serveClient: true,
