@@ -17,6 +17,7 @@ function bindSqlParameters(statement, values) {
     throw new TypeError("A SQL statement and parameter array are required.");
   }
 
+  statement = statement.trimStart();
   let bound = "";
   let parameterIndex = 0;
   let state = "normal";

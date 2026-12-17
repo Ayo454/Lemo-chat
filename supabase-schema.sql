@@ -194,7 +194,7 @@ AS $function$
 DECLARE
   v_result JSONB;
   v_changes BIGINT;
-  v_statement TEXT := LTRIM(p_statement);
+  v_statement TEXT := REGEXP_REPLACE(p_statement, '^[[:space:]]+', '');
 BEGIN
   IF p_statement IS NULL OR OCTET_LENGTH(p_statement) > 8500000 THEN
     RAISE EXCEPTION 'SQL statement is empty or too large.';

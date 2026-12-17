@@ -18,6 +18,13 @@ test("binds null and boolean values as SQL literals", () => {
   );
 });
 
+test("removes leading whitespace before binding multiline SQL", () => {
+  assert.equal(
+    bindSqlParameters("\n\t  INSERT INTO pending_registrations (email) VALUES (?)", ["person@example.com"]),
+    "INSERT INTO pending_registrations (email) VALUES (E'person@example.com')"
+  );
+});
+
 test("rejects a placeholder count that does not match the parameters", () => {
   assert.throws(() => bindSqlParameters("SELECT ?", []), /more placeholders/);
   assert.throws(() => bindSqlParameters("SELECT 1", [1]), /fewer placeholders/);
