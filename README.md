@@ -30,7 +30,7 @@ In particular, the server's `messages` table requires `conversation_id`, `sender
 
 ## Admin access and privacy
 
-The admin page is not linked in the user-facing navigation. Visit `/admin` to sign in or open the dashboard. The admin sign-in accepts only accounts already assigned the `admin` role; regular accounts cannot use the admin sign-in, and admin accounts cannot use regular user sign-in. For credentials separate from a public-site account, create and verify a dedicated operator account with its own email and strong password, then run this statement in the Supabase SQL Editor using that account's email:
+The admin page is not linked in the user-facing navigation. Visit `/admin` to sign in or open the dashboard. Configure `ADMIN_EMAIL` and a unique `ADMIN_PASSWORD` of at least 12 characters in the server environment (Render's Environment settings in production; `.env` locally). These credentials are checked only by the server and are never sent to the browser. The email must match an existing, verified account assigned the `admin` role and not suspended. To set up a dedicated operator account, create and verify it, then run this statement in the Supabase SQL Editor using that account's email:
 
 ```sql
 UPDATE public.users
@@ -38,7 +38,7 @@ SET role = 'admin'
 WHERE lower(email) = lower('your-email@example.com');
 ```
 
-Sign in at `/admin` with the dedicated operator account. The admin APIs independently verify the user's server-side role; hiding the page link is not used as access control. The admin console shows account/site totals, recorded actions, recent statuses, and recent message contents, and can suspend non-admin accounts. Treat the admin account and Supabase secret API key as highly sensitive. Do not share production access with people who should not read users' messages.
+Set `ADMIN_EMAIL` to the same email in Render and `ADMIN_PASSWORD` to a new, strong secret; do not commit real values to Git or reuse a password exposed in chat. Sign in at `/admin` with these environment credentials. Admin accounts cannot use regular user sign-in. The admin APIs independently verify the user's server-side role; hiding the page link is not used as access control. The admin console shows account/site totals, recorded actions, recent statuses, and recent message contents, and can suspend non-admin accounts. Treat the admin account, environment credentials, and Supabase secret API key as highly sensitive. Do not share production access with people who should not read users' messages.
 
 The protected **Billing & numbers** section lets administrators set a 30-day plan price/currency and enter real international numbers they control with monthly rental prices. Never list numbers without permission to assign them. An assigned number remains assigned after its rental expires until it is renewed or an administrator confirms the carrier has released it and manually releases it in inventory.
 

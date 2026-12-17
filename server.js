@@ -34,6 +34,8 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || "0.0.0.0";
 const SESSION_COOKIE = "luma.sid";
 const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
 const MAX_IMAGE_DATA_LENGTH = 7 * 1024 * 1024;
 const EMAIL_CODE_TTL_MS = 10 * 60 * 1000;
 const EMAIL_CODE_RESEND_MS = 60 * 1000;
@@ -90,6 +92,11 @@ app.use(express.json({
 
 const now = () => Date.now();
 const hashToken = (token) => crypto.createHash("sha256").update(token).digest("hex");
+const safeEqual = (left, right) => {
+  const leftBuffer = Buffer.from(left);
+  const rightBuffer = Buffer.from(right);
+  return leftBuffer.length === rightBuffer.length && crypto.timingSafeEqual(leftBuffer, rightBuffer);
+};
 const publicUser = (user) => ({
   id: user.id,
   name: user.name,
@@ -585,11 +592,17 @@ app.post("/api/auth/login", requireSameOrigin, limitAuthAttempts, async (req, re
 app.post("/api/admin/login", requireSameOrigin, limitAuthAttempts, async (req, res) => {
   const email = typeof req.body.email === "string" ? req.body.email.trim().toLowerCase() : "";
   const password = typeof req.body.password === "string" ? req.body.password : "";
+  if (!ADMIN_EMAIL || ADMIN_PASSWORD.length < 12) {
+    return res.status(503).json({ error: "Administrator sign-in is not configured. Set ADMIN_EMAIL and a 12-character-or-longer ADMIN_PASSWORD in the server environment." });
+  }
   if (email.length > 254 || password.length > 128) {
     return res.status(401).json({ error: "Email or password is incorrect." });
   }
-  const user = await db.prepare("SELECT * FROM users WHERE email = ?").get(email);
-  if (!user || user.role !== "admin" || user.suspended || !(await bcrypt.compare(password, user.password_hash))) {
+  if (email !== ADMIN_EMAIL || !safeEqual(password, ADMIN_PASSWORD)) {
+    return res.status(401).json({ error: "Email or password is incorrect." });
+  }
+  const user = await db.prepare("SELECT * FROM users WHERE email = ?").get(ADMIN_EMAIL);
+  if (!user || user.role !== "admin" || user.suspended) {
     return res.status(401).json({ error: "Email or password is incorrect." });
   }
   await createSession(user.id, res);
