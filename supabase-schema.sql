@@ -30,6 +30,9 @@ CREATE TABLE IF NOT EXISTS public.pending_registrations (
 );
 
 ALTER TABLE public.pending_registrations ADD COLUMN IF NOT EXISTS country_code CHAR(2);
+ALTER TABLE public.pending_registrations ADD COLUMN IF NOT EXISTS code_hash TEXT;
+ALTER TABLE public.pending_registrations ADD COLUMN IF NOT EXISTS sent_at BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE public.pending_registrations ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS public.sessions (
   token_hash TEXT PRIMARY KEY,

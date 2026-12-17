@@ -511,6 +511,9 @@ app.post("/api/auth/verification/confirm", requireSameOrigin, limitAuthAttempts,
   if (pending.attempts >= EMAIL_CODE_MAX_ATTEMPTS) {
     return res.status(429).json({ error: "Too many incorrect codes. Request a new code before trying again." });
   }
+  if (typeof pending.code_hash !== "string" || !/^[a-f0-9]{64}$/.test(pending.code_hash)) {
+    return res.status(400).json({ error: "This signup needs a fresh verification code. Request a new code." });
+  }
 
   const suppliedHash = Buffer.from(hashEmailCode(email, code), "hex");
   const expectedHash = Buffer.from(pending.code_hash, "hex");
