@@ -204,6 +204,38 @@ CREATE UNIQUE INDEX IF NOT EXISTS billing_orders_one_pending_number_idx
   ON public.billing_orders(phone_number_id)
   WHERE order_type = 'phone' AND status = 'pending';
 
+-- Normalize legacy timestamp columns used by account creation to Unix milliseconds.
+DO $migration$
+DECLARE
+  timestamp_column RECORD;
+BEGIN
+  FOR timestamp_column IN
+    SELECT table_name, column_name
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND (table_name, column_name) IN (
+        ('users', 'created_at'),
+        ('activity_logs', 'created_at'),
+        ('sessions', 'expires_at'),
+        ('sessions', 'created_at')
+      )
+      AND data_type IN ('timestamp with time zone', 'timestamp without time zone')
+  LOOP
+    EXECUTE format(
+      'ALTER TABLE public.%I ALTER COLUMN %I DROP DEFAULT',
+      timestamp_column.table_name,
+      timestamp_column.column_name
+    );
+    EXECUTE format(
+      'ALTER TABLE public.%I ALTER COLUMN %I TYPE BIGINT USING (EXTRACT(EPOCH FROM %I) * 1000)::BIGINT',
+      timestamp_column.table_name,
+      timestamp_column.column_name,
+      timestamp_column.column_name
+    );
+  END LOOP;
+END;
+$migration$;
+
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pending_registrations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.sessions ENABLE ROW LEVEL SECURITY;
