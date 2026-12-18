@@ -249,6 +249,7 @@ h1, h2, p { margin-top: 0; }
 .dialog-heading h2 { margin: 0; font: 700 18px "Manrope", sans-serif; }
 .dialog-close { width: 30px; height: 30px; border: 0; border-radius: 50%; background: #f1f4ee; color: #63725f; cursor: pointer; font-size: 20px; }
 .app-dialog .text-button { justify-self: center; }
+.status-audience-note { margin: -7px 0 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
 
 @media (max-width: 700px) {
   .app-topbar { margin-bottom: 23px; }

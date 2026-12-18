@@ -249,7 +249,13 @@
     plus.textContent = "＋";
     const copy = document.createElement("span");
     copy.className = "status-copy";
-    copy.innerHTML = `<strong>Your status</strong><small>${ownStatus ? "Share another moment" : "Add a little moment"}</small>`;
+    const ownTitle = document.createElement("strong");
+    ownTitle.textContent = "Your status";
+    const ownSummary = document.createElement("small");
+    ownSummary.textContent = ownStatus
+      ? ownStatus.text || "Photo status shared with your friends"
+      : "Add a little moment";
+    copy.append(ownTitle, ownSummary);
     own.append(plus, copy);
     strip.append(own);
     state.statuses.filter((status) => status.user_id !== state.user.id).slice(0, 8).forEach((status) => {
@@ -725,22 +731,36 @@
       return;
     }
     try {
-      await api("/api/statuses", "POST", {
+      const { status } = await api("/api/statuses", "POST", {
         text,
         image: state.pendingStatusImage,
         audience: $("#status-audience").value
       });
+      state.statuses = [status, ...state.statuses.filter((item) => item.id !== status.id)];
+      renderStatuses();
+      renderStatusesPage();
       form.reset();
       state.pendingStatusImage = null;
       $("#status-image-name").textContent = "Optional · up to 5 MB";
+      updateStatusAudienceNote();
       $("#status-dialog").close();
-      await loadAppData();
       switchPage("statuses");
       notify("Your status has been shared.");
     } catch (error) {
       notify(error.message, true);
     }
   });
+
+  const statusAudienceNotes = {
+    friends: "You and your Luma friends can view this status.",
+    "only-me": "Only you can view this status.",
+    everyone: "You and everyone on Luma can view this status."
+  };
+  function updateStatusAudienceNote() {
+    $("#status-audience-note").textContent = statusAudienceNotes[$("#status-audience").value];
+  }
+  $("#status-audience").addEventListener("change", updateStatusAudienceNote);
+  updateStatusAudienceNote();
 
   let searchTimer;
   $("#people-search").addEventListener("input", () => {
