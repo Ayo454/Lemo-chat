@@ -226,12 +226,42 @@ h1, h2, p { margin-top: 0; }
 .contact-card { cursor: pointer; text-align: left; }
 .contact-card span:last-child { overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .status-page-card { align-items: flex-start; }
+.status-page-card[data-open-status] { cursor: pointer; }
+.status-page-card[data-open-status]:focus-visible { outline: 2px solid #89a673; outline-offset: 2px; }
 .status-page-copy { min-width: 0; flex: 1; }
 .status-page-copy strong, .status-page-copy small { display: block; }
 .status-page-copy strong { font-size: 11px; }
 .status-page-copy small { margin-top: 4px; color: var(--muted); font-size: 9px; }
 .status-page-copy p { margin: 8px 0 0; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
 .status-page-copy img { width: 100%; max-height: 160px; margin-top: 8px; border-radius: 9px; object-fit: cover; }
+.status-viewer-dialog { max-height: min(86vh, 760px); overflow-y: auto; }
+.status-viewer-header { display: flex; align-items: center; gap: 10px; margin-bottom: 15px; }
+.status-viewer-header > div { min-width: 0; flex: 1; }
+.status-viewer-header strong, .status-viewer-header small { display: block; }
+.status-viewer-header strong { font: 700 13px "Manrope", sans-serif; }
+.status-viewer-header small { margin-top: 4px; color: var(--muted); font-size: 10px; }
+.status-viewer-body { display: grid; gap: 12px; }
+.status-viewer-body p { margin: 0; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.status-viewer-body img { width: 100%; max-height: 48vh; border-radius: 12px; object-fit: contain; background: #f5f7f2; }
+.status-reaction-buttons { display: flex; flex-wrap: wrap; gap: 7px; margin: 15px 0 20px; }
+.status-reaction { min-width: 54px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 99px; background: white; cursor: pointer; font-size: 13px; }
+.status-reaction:hover, .status-reaction.selected { border-color: #b7cba7; background: #edf3e6; }
+.status-reaction:disabled { cursor: wait; opacity: .6; }
+.status-replies { padding-top: 14px; border-top: 1px solid var(--line); }
+.status-replies h3 { margin: 0 0 6px; font: 700 13px "Manrope", sans-serif; }
+.status-reply-privacy { margin: 0 0 10px; color: var(--muted); font-size: 10px; line-height: 1.5; }
+.status-reply-list { display: grid; gap: 8px; max-height: 230px; overflow-y: auto; }
+.status-reply-card { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fafbf8; }
+.status-reply-card > div { display: flex; justify-content: space-between; gap: 10px; }
+.status-reply-card strong { font-size: 10px; }
+.status-reply-card time { color: var(--muted); font-size: 9px; }
+.status-reply-card p { margin: 6px 0 0; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.app-dialog .status-reply-form { display: flex; gap: 8px; margin-top: 11px; }
+.app-dialog .status-reply-form[hidden] { display: none; }
+.status-reply-form input { min-width: 0; flex: 1; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; outline: 0; font-size: 11px; }
+.status-reply-form .primary-button { border: 0; cursor: pointer; }
+.status-viewer-notice { margin: 11px 0 0; color: #a34038; font-size: 10px; }
+.status-viewer-notice.success { color: #536a43; }
 .profile-form { display: grid; width: min(610px, 100%); gap: 16px; padding: 20px; border: 1px solid var(--line); border-radius: 15px; background: white; }
 .profile-form input[readonly] { background: #f5f7f2; color: #7a8679; }
 .profile-picture-row { display: flex; align-items: center; gap: 12px; padding-bottom: 15px; border-bottom: 1px solid var(--line); }

@@ -249,6 +249,23 @@ ALTER TABLE public.statuses ALTER COLUMN audience DROP DEFAULT;
 CREATE INDEX IF NOT EXISTS statuses_expiry_idx ON public.statuses(expires_at);
 CREATE INDEX IF NOT EXISTS statuses_user_created_idx ON public.statuses(user_id, created_at DESC);
 
+CREATE TABLE IF NOT EXISTS public.status_reactions (
+  status_id TEXT NOT NULL REFERENCES public.statuses(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  reaction TEXT NOT NULL CHECK (reaction IN ('like', 'love', 'laugh', 'wow', 'sad')),
+  updated_at BIGINT NOT NULL,
+  PRIMARY KEY (status_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.status_replies (
+  id TEXT PRIMARY KEY,
+  status_id TEXT NOT NULL REFERENCES public.statuses(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  body TEXT NOT NULL CHECK (char_length(body) BETWEEN 1 AND 500),
+  created_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS status_replies_status_created_idx ON public.status_replies(status_id, created_at DESC);
+
 CREATE TABLE IF NOT EXISTS public.user_settings (
   user_id TEXT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
   setting_key TEXT NOT NULL,
@@ -390,6 +407,8 @@ ALTER TABLE public.conversations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.conversation_members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.statuses ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.status_reactions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.status_replies ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.feedback ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.activity_logs ENABLE ROW LEVEL SECURITY;
@@ -416,7 +435,7 @@ BEGIN
     IF v_statement !~* '^SELECT([[:space:]]|$)' THEN
       RAISE EXCEPTION 'Read operations accept SELECT statements only.';
     END IF;
-    IF v_statement !~* '\m(users|pending_registrations|sessions|contacts|conversations|conversation_members|messages|statuses|user_settings|feedback|activity_logs|billing_settings|phone_numbers|billing_orders)\M'
+    IF v_statement !~* '\m(users|pending_registrations|sessions|contacts|conversations|conversation_members|messages|statuses|status_reactions|status_replies|user_settings|feedback|activity_logs|billing_settings|phone_numbers|billing_orders)\M'
       AND v_statement !~* '^SELECT[[:space:]]+1([[:space:]]|$)' THEN
       RAISE EXCEPTION 'The query does not reference an allowed Luma table.';
     END IF;
@@ -437,7 +456,7 @@ BEGIN
     IF v_statement !~* '^(INSERT[[:space:]]+INTO|UPDATE|DELETE[[:space:]]+FROM)([[:space:]]|$)' THEN
       RAISE EXCEPTION 'Write operations accept INSERT, UPDATE, or DELETE statements only.';
     END IF;
-    IF v_statement !~* '^(INSERT[[:space:]]+INTO|UPDATE|DELETE[[:space:]]+FROM)[[:space:]]+(public\.)?(users|pending_registrations|sessions|contacts|conversations|conversation_members|messages|statuses|user_settings|feedback|activity_logs|billing_settings|phone_numbers|billing_orders)\M'
+    IF v_statement !~* '^(INSERT[[:space:]]+INTO|UPDATE|DELETE[[:space:]]+FROM)[[:space:]]+(public\.)?(users|pending_registrations|sessions|contacts|conversations|conversation_members|messages|statuses|status_reactions|status_replies|user_settings|feedback|activity_logs|billing_settings|phone_numbers|billing_orders)\M'
         OR v_statement ~* '\m(pg_catalog|information_schema)\M' THEN
       RAISE EXCEPTION 'The write does not target an allowed Luma table.';
     END IF;

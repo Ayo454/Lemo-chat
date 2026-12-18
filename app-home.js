@@ -6,6 +6,9 @@
     contacts: [],
     phoneContactGroups: [],
     statuses: [],
+    activeStatus: null,
+    statusInteractions: null,
+    statusInteractionVersion: 0,
     activeConversation: null,
     pendingAvatar: undefined,
     pendingStatusImage: null,
@@ -244,6 +247,7 @@
     own.type = "button";
     own.className = "status-card own";
     own.dataset.page = "statuses";
+    own.dataset.openStatus = ownStatus?.id || "";
     const plus = document.createElement("span");
     plus.className = "status-add";
     plus.textContent = "＋";
@@ -271,7 +275,7 @@
       summary.textContent = `${status.text || "Photo update"} · ${timeAgo(status.created_at)}`;
       details.append(name, summary);
       card.append(avatar, details);
-      card.addEventListener("click", () => switchPage("statuses"));
+      card.addEventListener("click", () => openStatus(status.id));
       strip.append(card);
     });
   }
@@ -289,6 +293,9 @@
     state.statuses.forEach((status) => {
       const card = document.createElement("article");
       card.className = "status-page-card";
+      card.dataset.openStatus = status.id;
+      card.tabIndex = 0;
+      card.setAttribute("role", "button");
       card.append(makeAvatar(status.name, status.avatar));
       const copy = document.createElement("div");
       copy.className = "status-page-copy";
@@ -310,6 +317,123 @@
       }
       card.append(copy);
       target.append(card);
+    });
+  }
+
+  const statusReactionOptions = [
+    { key: "like", emoji: "👍", label: "Like" },
+    { key: "love", emoji: "❤️", label: "Love" },
+    { key: "laugh", emoji: "😂", label: "Laugh" },
+    { key: "wow", emoji: "😮", label: "Wow" },
+    { key: "sad", emoji: "😢", label: "Sad" }
+  ];
+
+  function statusAudienceLabel(audience) {
+    if (audience === "only-me") return "Only you";
+    if (audience === "everyone") return "Everyone";
+    return "Friends";
+  }
+
+  function setStatusViewerNotice(message, isSuccess = false) {
+    const notice = $("#status-viewer-notice");
+    notice.textContent = message;
+    notice.classList.toggle("success", isSuccess);
+  }
+
+  function renderStatusViewer(status) {
+    $("#status-viewer-name").textContent = status.user_id === state.user.id ? "Your status" : status.name;
+    $("#status-viewer-time").textContent = `${timeAgo(status.created_at)} · ${statusAudienceLabel(status.audience)}`;
+    setAvatar($("#status-viewer-avatar"), status.name, status.avatar);
+    const body = $("#status-viewer-body");
+    body.replaceChildren();
+    if (status.text) {
+      const text = document.createElement("p");
+      text.textContent = status.text;
+      body.append(text);
+    }
+    if (status.image_data) {
+      const image = document.createElement("img");
+      image.src = status.image_data;
+      image.alt = "Status photo";
+      body.append(image);
+    }
+    setStatusViewerNotice("");
+    $("#status-reaction-buttons").replaceChildren();
+    $("#status-reply-list").replaceChildren();
+    $("#status-reply-list").append(Object.assign(document.createElement("p"), {
+      className: "empty-state",
+      textContent: "Loading replies…"
+    }));
+    $("#status-reply-form").hidden = true;
+  }
+
+  function renderStatusInteractions(interactions) {
+    setStatusViewerNotice("");
+    const reactionCounts = new Map(interactions.reactions.map((item) => [item.reaction, Number(item.count)]));
+    const reactionButtons = $("#status-reaction-buttons");
+    reactionButtons.replaceChildren();
+    statusReactionOptions.forEach((option) => {
+      const button = document.createElement("button");
+      const count = reactionCounts.get(option.key) || 0;
+      const selected = interactions.myReaction === option.key;
+      button.type = "button";
+      button.className = `status-reaction${selected ? " selected" : ""}`;
+      button.dataset.statusReaction = option.key;
+      button.setAttribute("aria-label", `${option.label}${count ? `, ${count}` : ""}`);
+      button.setAttribute("aria-pressed", String(selected));
+      button.title = option.label;
+      button.textContent = `${option.emoji}${count ? ` ${count}` : ""}`;
+      reactionButtons.append(button);
+    });
+
+    const replyList = $("#status-reply-list");
+    replyList.replaceChildren();
+    if (!interactions.replies.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty-state";
+      empty.textContent = "No replies yet.";
+      replyList.append(empty);
+    } else {
+      interactions.replies.forEach((reply) => {
+        const card = document.createElement("article");
+        card.className = "status-reply-card";
+        const heading = document.createElement("div");
+        const name = document.createElement("strong");
+        name.textContent = reply.userId === state.user.id ? "You" : reply.name;
+        const time = document.createElement("time");
+        const date = new Date(Number(reply.createdAt));
+        time.textContent = Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
+        heading.append(name, time);
+        const text = document.createElement("p");
+        text.textContent = reply.body;
+        card.append(heading, text);
+        replyList.append(card);
+      });
+    }
+    $("#status-reply-form").hidden = !interactions.canReply;
+  }
+
+  async function loadStatusInteractions(statusId) {
+    const version = ++state.statusInteractionVersion;
+    const interactions = await api(`/api/statuses/${encodeURIComponent(statusId)}/interactions`);
+    if (state.activeStatus?.id !== statusId || state.statusInteractionVersion !== version) return;
+    state.statusInteractions = interactions;
+    renderStatusInteractions(interactions);
+  }
+
+  function openStatus(statusId) {
+    const status = state.statuses.find((item) => item.id === statusId);
+    if (!status) {
+      notify("That status is no longer available.", true);
+      return;
+    }
+    state.activeStatus = status;
+    state.statusInteractions = null;
+    renderStatusViewer(status);
+    const dialog = $("#status-viewer-dialog");
+    if (!dialog.open) dialog.showModal();
+    loadStatusInteractions(status.id).catch((error) => {
+      if (state.activeStatus?.id === status.id) setStatusViewerNotice(error.message);
     });
   }
 
@@ -586,7 +710,14 @@
     });
     state.socket.on("conversations:changed", () => loadAppData().catch((error) => notify(error.message, true)));
     state.socket.on("contacts:changed", () => loadAppData().catch((error) => notify(error.message, true)));
-    state.socket.on("statuses:changed", () => loadAppData().catch((error) => notify(error.message, true)));
+    state.socket.on("statuses:changed", () => {
+      loadAppData().catch((error) => notify(error.message, true));
+      if (state.activeStatus) {
+        loadStatusInteractions(state.activeStatus.id).catch((error) => {
+          if (state.activeStatus) setStatusViewerNotice(error.message);
+        });
+      }
+    });
     state.socket.on("connect_error", () => notify("Live connection is reconnecting. Check your internet connection."));
   }
 
@@ -705,7 +836,65 @@
 
   $("#create-status").addEventListener("click", () => $("#status-dialog").showModal());
   $("#status-strip").addEventListener("click", (event) => {
-    if (event.target.closest(".status-card.own")) switchPage("statuses");
+    const ownStatusCard = event.target.closest(".status-card.own");
+    if (!ownStatusCard) return;
+    if (ownStatusCard.dataset.openStatus) openStatus(ownStatusCard.dataset.openStatus);
+    else switchPage("statuses");
+  });
+  $("#status-page-list").addEventListener("click", (event) => {
+    const card = event.target.closest("[data-open-status]");
+    if (card) openStatus(card.dataset.openStatus);
+  });
+  $("#status-page-list").addEventListener("keydown", (event) => {
+    const card = event.target.closest("[data-open-status]");
+    if (!card || !["Enter", " "].includes(event.key)) return;
+    event.preventDefault();
+    openStatus(card.dataset.openStatus);
+  });
+  $("#close-status-viewer").addEventListener("click", () => $("#status-viewer-dialog").close());
+  $("#status-viewer-dialog").addEventListener("close", () => {
+    state.activeStatus = null;
+    state.statusInteractions = null;
+    state.statusInteractionVersion += 1;
+    $("#status-reply-input").value = "";
+  });
+  $("#status-reaction-buttons").addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-status-reaction]");
+    const statusId = state.activeStatus?.id;
+    if (!button || !statusId) return;
+    button.disabled = true;
+    try {
+      if (state.statusInteractions?.myReaction === button.dataset.statusReaction) {
+        await api(`/api/statuses/${encodeURIComponent(statusId)}/reaction`, "DELETE");
+      } else {
+        await api(`/api/statuses/${encodeURIComponent(statusId)}/reactions`, "POST", {
+          reaction: button.dataset.statusReaction
+        });
+      }
+      await loadStatusInteractions(statusId);
+    } catch (error) {
+      setStatusViewerNotice(error.message);
+    } finally {
+      if (button.isConnected) button.disabled = false;
+    }
+  });
+  $("#status-reply-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const statusId = state.activeStatus?.id;
+    const body = $("#status-reply-input").value.trim();
+    if (!statusId || !body) return;
+    const submit = event.currentTarget.querySelector('[type="submit"]');
+    submit.disabled = true;
+    try {
+      await api(`/api/statuses/${encodeURIComponent(statusId)}/replies`, "POST", { body });
+      $("#status-reply-input").value = "";
+      await loadStatusInteractions(statusId);
+      setStatusViewerNotice("Your reply was sent privately to the status owner.", true);
+    } catch (error) {
+      setStatusViewerNotice(error.message);
+    } finally {
+      submit.disabled = false;
+    }
   });
   document.querySelectorAll("[data-close-dialog]").forEach((button) => {
     button.addEventListener("click", () => $("#status-dialog").close());

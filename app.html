@@ -176,5 +176,25 @@
         <button class="primary-button" type="submit">Post status <span>↗</span></button>
       </form>
     </dialog>
+
+    <dialog id="status-viewer-dialog" class="app-dialog status-viewer-dialog" aria-labelledby="status-viewer-name">
+      <header class="status-viewer-header">
+        <span id="status-viewer-avatar" class="avatar"></span>
+        <div><strong id="status-viewer-name"></strong><small id="status-viewer-time"></small></div>
+        <button id="close-status-viewer" class="dialog-close" type="button" aria-label="Close status">×</button>
+      </header>
+      <div id="status-viewer-body" class="status-viewer-body"></div>
+      <div id="status-reaction-buttons" class="status-reaction-buttons" role="group" aria-label="React to this status"></div>
+      <section class="status-replies">
+        <h3>Replies</h3>
+        <p id="status-reply-privacy" class="status-reply-privacy">Replies are private to the status owner and the person who sent them.</p>
+        <div id="status-reply-list" class="status-reply-list"></div>
+        <form id="status-reply-form" class="status-reply-form">
+          <input id="status-reply-input" type="text" maxlength="500" autocomplete="off" placeholder="Write a private reply…" aria-label="Write a private reply">
+          <button class="primary-button" type="submit">Reply</button>
+        </form>
+      </section>
+      <p id="status-viewer-notice" class="status-viewer-notice" role="status" aria-live="polite"></p>
+    </dialog>
   </body>
 </html>

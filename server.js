@@ -46,6 +46,7 @@ const EMAIL_CODE_RESEND_MS = 60 * 1000;
 const EMAIL_CODE_MAX_ATTEMPTS = 5;
 const PAID_PLAN_DAYS = 30;
 const PHONE_RENTAL_DAYS = 30;
+const STATUS_REACTIONS = new Set(["like", "love", "laugh", "wow", "sad"]);
 const ALLOWED_SETTINGS = new Set([
   "enter-to-send",
   "wallpaper",
@@ -439,6 +440,30 @@ function limitPhoneLookupAttempts(req, res, next) {
   }
   record.count += 1;
   phoneLookupAttempts.set(req.user.id, record);
+  next();
+}
+
+const statusReplyAttempts = new Map();
+let statusReplyCleanupAt = 0;
+function limitStatusReplyAttempts(req, res, next) {
+  const timestamp = now();
+  if (timestamp >= statusReplyCleanupAt) {
+    for (const [userId, attempt] of statusReplyAttempts) {
+      if (attempt.resetAt <= timestamp) statusReplyAttempts.delete(userId);
+    }
+    statusReplyCleanupAt = timestamp + 60_000;
+  }
+  const record = statusReplyAttempts.get(req.user.id) || { count: 0, resetAt: timestamp + 60_000 };
+  if (record.resetAt <= timestamp) {
+    record.count = 0;
+    record.resetAt = timestamp + 60_000;
+  }
+  if (record.count >= 10) {
+    res.set("Retry-After", String(Math.ceil((record.resetAt - timestamp) / 1000)));
+    return res.status(429).json({ error: "Too many status replies. Wait a minute and try again." });
+  }
+  record.count += 1;
+  statusReplyAttempts.set(req.user.id, record);
   next();
 }
 
@@ -1168,6 +1193,114 @@ app.get("/api/statuses", requireAuth, async (req, res) => {
     ORDER BY s.created_at DESC
   `).all(time, req.user.id, req.user.id);
   res.json({ statuses });
+});
+
+async function findVisibleStatus(statusId, userId) {
+  return db.prepare(`
+    SELECT s.id, s.user_id, s.audience
+    FROM statuses s
+    WHERE s.id = ? AND s.expires_at > ?
+      AND (
+        s.user_id = ?
+        OR s.audience = 'everyone'
+        OR (s.audience = 'friends' AND EXISTS (
+          SELECT 1 FROM contacts c WHERE c.user_id = ? AND c.contact_id = s.user_id
+        ))
+      )
+  `).get(statusId, now(), userId, userId);
+}
+
+app.get("/api/statuses/:statusId/interactions", requireAuth, async (req, res) => {
+  const status = await findVisibleStatus(req.params.statusId, req.user.id);
+  if (!status) return res.status(404).json({ error: "Status not found." });
+
+  const [reactions, ownReaction, replyRows] = await Promise.all([
+    db.prepare(`
+      SELECT reaction, COUNT(*)::INTEGER AS count
+      FROM status_reactions
+      WHERE status_id = ?
+      GROUP BY reaction
+    `).all(status.id),
+    db.prepare("SELECT reaction FROM status_reactions WHERE status_id = ? AND user_id = ?")
+      .get(status.id, req.user.id),
+    db.prepare(`
+      SELECT r.id, r.user_id, r.body, r.created_at, u.name
+      FROM status_replies r
+      JOIN users u ON u.id = r.user_id
+      JOIN statuses s ON s.id = r.status_id
+      WHERE r.status_id = ? AND (r.user_id = ? OR s.user_id = ?)
+      ORDER BY r.created_at DESC
+      LIMIT 100
+    `).all(status.id, req.user.id, req.user.id)
+  ]);
+  res.json({
+    reactions,
+    myReaction: ownReaction?.reaction || null,
+    replies: replyRows.reverse().map((reply) => ({
+      id: reply.id,
+      userId: reply.user_id,
+      name: reply.name,
+      body: reply.body,
+      createdAt: reply.created_at
+    })),
+    canReply: status.user_id !== req.user.id
+  });
+});
+
+app.post("/api/statuses/:statusId/reactions", requireAuth, requireSameOrigin, async (req, res) => {
+  const reaction = typeof req.body?.reaction === "string" ? req.body.reaction : "";
+  if (!STATUS_REACTIONS.has(reaction)) return res.status(400).json({ error: "Choose a supported reaction." });
+  const status = await findVisibleStatus(req.params.statusId, req.user.id);
+  if (!status) return res.status(404).json({ error: "Status not found." });
+
+  await db.prepare(`
+    INSERT INTO status_reactions (status_id, user_id, reaction, updated_at)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT (status_id, user_id)
+    DO UPDATE SET reaction = EXCLUDED.reaction, updated_at = EXCLUDED.updated_at
+  `).run(status.id, req.user.id, reaction, now());
+  io.to(`user:${status.user_id}`).emit("statuses:changed");
+  res.json({ reaction });
+});
+
+app.delete("/api/statuses/:statusId/reaction", requireAuth, requireSameOrigin, async (req, res) => {
+  const status = await findVisibleStatus(req.params.statusId, req.user.id);
+  if (!status) return res.status(404).json({ error: "Status not found." });
+  await db.prepare("DELETE FROM status_reactions WHERE status_id = ? AND user_id = ?")
+    .run(status.id, req.user.id);
+  io.to(`user:${status.user_id}`).emit("statuses:changed");
+  res.json({ ok: true });
+});
+
+app.post("/api/statuses/:statusId/replies", requireAuth, requireSameOrigin, limitStatusReplyAttempts, async (req, res) => {
+  const body = typeof req.body?.body === "string" ? req.body.body.trim() : "";
+  if (!body || body.length > 500) return res.status(400).json({ error: "Reply must be between 1 and 500 characters." });
+  const status = await findVisibleStatus(req.params.statusId, req.user.id);
+  if (!status) return res.status(404).json({ error: "Status not found." });
+  if (status.user_id === req.user.id) return res.status(400).json({ error: "You cannot reply to your own status." });
+
+  const reply = {
+    id: crypto.randomUUID(),
+    user_id: req.user.id,
+    name: req.user.name,
+    body,
+    created_at: now()
+  };
+  await db.prepare(`
+    INSERT INTO status_replies (id, status_id, user_id, body, created_at)
+    VALUES (?, ?, ?, ?, ?)
+  `).run(reply.id, status.id, reply.user_id, reply.body, reply.created_at);
+  await logActivity(req.user.id, "status.replied", "status", status.id);
+  io.to(`user:${status.user_id}`).emit("statuses:changed");
+  res.status(201).json({
+    reply: {
+      id: reply.id,
+      userId: reply.user_id,
+      name: reply.name,
+      body: reply.body,
+      createdAt: reply.created_at
+    }
+  });
 });
 
 app.post("/api/statuses", requireAuth, requireSameOrigin, async (req, res) => {
