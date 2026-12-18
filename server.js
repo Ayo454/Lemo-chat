@@ -853,6 +853,11 @@ app.post("/api/billing/checkout", requireAuth, requireSameOrigin, async (req, re
     if (error.code === "23505") {
       return res.status(409).json({ error: "A payment for this plan or number is already pending. Continue it from this page." });
     }
+    if (error.message === "Currency not supported by merchant") {
+      return res.status(503).json({
+        error: "This currency is not enabled for your Paystack merchant. Enable it in Paystack or select an enabled currency in Admin > Billing & numbers."
+      });
+    }
     throw error;
   }
 });
