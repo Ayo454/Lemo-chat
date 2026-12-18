@@ -25,6 +25,7 @@ const {
 } = require("./billing-domain");
 
 const ROOT = __dirname;
+const DEFAULT_FRONTEND_ORIGIN = "https://lemochat.netlify.app";
 const HTML_PAGE_NAMES = new Set(
   fs.readdirSync(ROOT)
     .filter((name) => /^[a-z0-9-]+\.html$/i.test(name))
@@ -222,8 +223,19 @@ function requireSameOrigin(req, res, next) {
   if (!origin) return next();
   try {
     const requestOrigin = `${req.protocol}://${req.get("host")}`;
-    const configuredOrigin = process.env.FRONTEND_ORIGIN ? new URL(process.env.FRONTEND_ORIGIN).origin : null;
-    if (new URL(origin).origin !== requestOrigin && new URL(origin).origin !== configuredOrigin) {
+    const allowedOrigins = [
+      DEFAULT_FRONTEND_ORIGIN,
+      process.env.FRONTEND_ORIGIN,
+      ...(process.env.FRONTEND_ORIGINS || "").split(",")
+    ].filter((value) => typeof value === "string" && value.trim()).map((value) => {
+      const configured = new URL(value.trim());
+      if (!["http:", "https:"].includes(configured.protocol) || configured.username || configured.password) {
+        throw new Error("Configured frontend origins must be valid HTTP or HTTPS origins.");
+      }
+      return configured.origin;
+    });
+    const requestOriginHeader = new URL(origin).origin;
+    if (requestOriginHeader !== requestOrigin && !allowedOrigins.includes(requestOriginHeader)) {
       return res.status(403).json({ error: "This request was not made by this site." });
     }
   } catch {
@@ -744,11 +756,8 @@ app.post("/api/billing/checkout", requireAuth, requireSameOrigin, async (req, re
     return res.status(503).json({ error: "Paystack checkout is not configured. Ask the administrator to configure it." });
   }
   const callbackOrigin = process.env.FRONTEND_ORIGIN || (
-    process.env.NODE_ENV === "production" ? "" : `${req.protocol}://${req.get("host")}`
+    process.env.NODE_ENV === "production" ? DEFAULT_FRONTEND_ORIGIN : `${req.protocol}://${req.get("host")}`
   );
-  if (!callbackOrigin) {
-    return res.status(503).json({ error: "Set FRONTEND_ORIGIN in the server environment before enabling Paystack checkout." });
-  }
   let callbackUrl;
   try {
     callbackUrl = new URL("/billing", callbackOrigin);
