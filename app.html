@@ -131,6 +131,12 @@
 
         <section class="app-screen" data-screen="people" hidden>
           <div class="page-heading"><div><p class="kicker">GROW YOUR CIRCLE</p><h1>Find people</h1><p>Search by name, email or phone number.</p></div></div>
+          <section class="phone-contact-import" aria-labelledby="phone-contact-heading">
+            <div><h2 id="phone-contact-heading">Find people in your phone</h2><p>Choose contacts to check whether they use Luma. Only selected phone numbers are checked; Luma does not save your phone contacts.</p></div>
+            <button id="phone-contact-picker" class="quiet-button" type="button">Choose contacts</button>
+          </section>
+          <p id="phone-contact-support" class="phone-contact-support" role="status" aria-live="polite"></p>
+          <div id="phone-contact-results" class="phone-contact-results" aria-live="polite"></div>
           <label class="people-search"><span>⌕</span><input id="people-search" type="search" placeholder="Search name, email or phone"></label>
           <div id="people-results" class="people-results"><p class="empty-state">Search for a Luma account to get started.</p></div>
           <div class="section-title people-title"><div><p class="kicker">YOUR CIRCLE</p><h2>Friends</h2></div></div>

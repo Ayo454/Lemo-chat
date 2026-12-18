@@ -1,7 +1,6 @@
-const CACHE_NAME = "luma-app-shell-v11";
+const CACHE_NAME = "luma-app-shell-v12";
 const APP_SHELL = [
   "/app",
-  "/app.html",
   "/app-home.css",
   "/app-home.js",
   "/country-select.js",
@@ -34,9 +33,9 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request).catch(() => {
+      fetch(request, { redirect: "follow" }).catch(() => {
         if (url.pathname === "/app" || url.pathname === "/app.html") {
-          return caches.match("/app.html");
+          return caches.match("/app");
         }
         return Response.error();
       })

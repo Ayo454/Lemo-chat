@@ -7,6 +7,7 @@ const {
   getCountryOptions,
   isSupportedCountryCode,
   parseAccountPhone,
+  normalizePhoneForLookup,
   parseInternationalPhone,
   getCurrentMonthStart,
   getMessageQuota,
@@ -27,6 +28,14 @@ test("account phone is accepted only when valid for its selected country", () =>
   assert.equal(parseAccountPhone("+14155552671", "NG"), null);
   assert.equal(parseAccountPhone("+14155552671", "US"), "+14155552671");
   assert.equal(parseAccountPhone("not a number", "US"), null);
+});
+
+test("phone lookup normalizes local numbers and accepts international contacts", () => {
+  assert.equal(normalizePhoneForLookup("0803 123 4567", "NG"), "+2348031234567");
+  assert.equal(normalizePhoneForLookup("+1 (415) 555-2671", "NG"), "+14155552671");
+  assert.equal(normalizePhoneForLookup("not a number", "NG"), null);
+  assert.equal(normalizePhoneForLookup("08031234567", "ZZ"), null);
+  assert.equal(normalizePhoneForLookup("08031234567", null, "+2348031234567"), "+2348031234567");
 });
 
 test("admin phone inventory requires a valid E.164 number matching selected country", () => {

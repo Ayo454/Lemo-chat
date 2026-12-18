@@ -140,6 +140,20 @@ BEGIN
   END IF;
 END;
 $migration$;
+DO $migration$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'contacts'
+      AND column_name = 'display_name'
+      AND is_nullable = 'NO'
+  ) THEN
+    ALTER TABLE public.contacts ALTER COLUMN display_name DROP NOT NULL;
+  END IF;
+END;
+$migration$;
 CREATE INDEX IF NOT EXISTS contacts_contact_id_idx ON public.contacts(contact_id);
 
 CREATE TABLE IF NOT EXISTS public.conversations (
@@ -168,6 +182,40 @@ CREATE TABLE IF NOT EXISTS public.messages (
   body TEXT NOT NULL,
   created_at BIGINT NOT NULL
 );
+DO $migration$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'messages'
+      AND column_name = 'chat_id'
+  ) AND NOT EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'messages'
+      AND column_name = 'conversation_id'
+  ) THEN
+    ALTER TABLE public.messages RENAME COLUMN chat_id TO conversation_id;
+  END IF;
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'messages'
+      AND column_name = 'text'
+  ) AND NOT EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'messages'
+      AND column_name = 'body'
+  ) THEN
+    ALTER TABLE public.messages RENAME COLUMN text TO body;
+  END IF;
+END;
+$migration$;
 CREATE INDEX IF NOT EXISTS messages_conversation_created_idx ON public.messages(conversation_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS messages_sender_created_idx ON public.messages(sender_id, created_at);
 

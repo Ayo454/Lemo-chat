@@ -30,6 +30,22 @@ function parseAccountPhone(value, countryCode) {
   return parsed.number;
 }
 
+function normalizePhoneForLookup(value, defaultCountryCode, accountPhone) {
+  if (typeof value !== "string" || value.length > 80) return null;
+  const normalized = value.trim().replace(/[()\s.-]/g, "");
+  const countryCode = isSupportedCountryCode(defaultCountryCode)
+    ? defaultCountryCode
+    : typeof accountPhone === "string"
+      ? parsePhoneNumberFromString(accountPhone)?.country
+      : undefined;
+  const parsed = normalized.startsWith("+")
+    ? parsePhoneNumberFromString(normalized)
+    : countryCode
+      ? parsePhoneNumberFromString(normalized, countryCode)
+      : null;
+  return parsed?.isValid() ? parsed.number : null;
+}
+
 function parseInternationalPhone(value, countryCode) {
   const normalized = String(value || "").replace(/[()\s.-]/g, "");
   if (!normalized.startsWith("+")) return null;
@@ -86,6 +102,7 @@ module.exports = {
   getCountryOptions,
   isSupportedCountryCode,
   parseAccountPhone,
+  normalizePhoneForLookup,
   parseInternationalPhone,
   getCurrentMonthStart,
   getMessageQuota,

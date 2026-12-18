@@ -16,6 +16,7 @@ const {
   getCountryOptions,
   isSupportedCountryCode,
   parseAccountPhone,
+  normalizePhoneForLookup,
   parseInternationalPhone,
   getCurrentMonthStart,
   getMessageQuota,
@@ -414,6 +415,30 @@ function limitAuthAttempts(req, res, next) {
   record.count += 1;
   authAttempts.set(key, record);
   if (record.count > 40) return res.status(429).json({ error: "Too many account attempts. Wait a little and try again." });
+  next();
+}
+
+const phoneLookupAttempts = new Map();
+let phoneLookupCleanupAt = 0;
+function limitPhoneLookupAttempts(req, res, next) {
+  const timestamp = now();
+  if (timestamp >= phoneLookupCleanupAt) {
+    for (const [userId, attempt] of phoneLookupAttempts) {
+      if (attempt.resetAt <= timestamp) phoneLookupAttempts.delete(userId);
+    }
+    phoneLookupCleanupAt = timestamp + 60_000;
+  }
+  const record = phoneLookupAttempts.get(req.user.id) || { count: 0, resetAt: timestamp + 60_000 };
+  if (record.resetAt <= timestamp) {
+    record.count = 0;
+    record.resetAt = timestamp + 60_000;
+  }
+  if (record.count >= 20) {
+    res.set("Retry-After", String(Math.ceil((record.resetAt - timestamp) / 1000)));
+    return res.status(429).json({ error: "Too many phone lookups. Wait a minute and try again." });
+  }
+  record.count += 1;
+  phoneLookupAttempts.set(req.user.id, record);
   next();
 }
 
@@ -945,6 +970,41 @@ app.get("/api/users/search", requireAuth, async (req, res) => {
   res.json({ users });
 });
 
+app.post("/api/users/lookup-phones", requireAuth, requireSameOrigin, limitPhoneLookupAttempts, async (req, res) => {
+  const phones = req.body && Array.isArray(req.body.phones) ? req.body.phones : null;
+  if (!phones || phones.length < 1 || phones.length > 500) {
+    return res.status(400).json({ error: "Choose between 1 and 500 phone numbers to check." });
+  }
+
+  const normalizedPhones = phones.map((phone, index) => ({
+    index,
+    phone: normalizePhoneForLookup(phone, req.user.country_code, req.user.phone)
+  }));
+  const uniquePhones = [...new Set(normalizedPhones.map((entry) => entry.phone).filter(Boolean))];
+  const users = uniquePhones.length
+    ? await db.prepare(`
+      SELECT id, name, phone
+      FROM users
+      WHERE suspended = FALSE AND phone IN (${uniquePhones.map(() => "?").join(",")})
+    `).all(...uniquePhones)
+    : [];
+  const usersByPhone = new Map(users.map((user) => [user.phone, user]));
+
+  res.json({
+    results: normalizedPhones.map(({ index, phone }) => {
+      if (!phone) return { index, status: "invalid" };
+      const user = usersByPhone.get(phone);
+      if (!user) return { index, status: "not_registered" };
+      if (user.id === req.user.id) return { index, status: "self" };
+      return {
+        index,
+        status: "registered",
+        user: { id: user.id, name: user.name }
+      };
+    })
+  });
+});
+
 app.get("/api/contacts", requireAuth, async (req, res) => {
   const contacts = await db.prepare(`
     SELECT u.id, u.name, u.avatar_data AS avatar, u.about,
@@ -1354,11 +1414,11 @@ app.get("/api/admin/activity", requireAdminSession, async (req, res) => {
 
 app.get("/api/admin/messages", requireAdminSession, async (req, res) => {
   const messages = await db.prepare(`
-    SELECT m.id, m.text AS body, m.created_at, u.name AS sender_name, u.email AS sender_email,
+    SELECT m.id, m.body, m.created_at, u.name AS sender_name, u.email AS sender_email,
       c.id AS conversation_id, c.kind AS conversation_kind, c.name AS conversation_name
     FROM messages m
     LEFT JOIN users u ON u.id = m.sender_id
-    LEFT JOIN conversations c ON c.id = m.chat_id
+    LEFT JOIN conversations c ON c.id = m.conversation_id
     ORDER BY m.created_at DESC
     LIMIT 100
   `).all();

@@ -506,6 +506,10 @@ function filterSettings() {
 }
 
 function openSettings() {
+  if (!currentUser) {
+    showNotice("Your account details have not loaded. Refresh and try again.", true);
+    return;
+  }
   settingsView.hidden = false;
   settingsHeading.textContent = currentUser.name;
   settingsSearch.value = "";

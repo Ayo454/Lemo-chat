@@ -4,6 +4,7 @@
     user: null,
     conversations: [],
     contacts: [],
+    phoneContactGroups: [],
     statuses: [],
     activeConversation: null,
     pendingAvatar: undefined,
@@ -124,7 +125,10 @@
     }
     if (page === "chats") renderConversations($("#chat-search").value.trim());
     if (page === "statuses") renderStatusesPage();
-    if (page === "people") renderContacts();
+    if (page === "people") {
+      renderContacts();
+      renderPhoneContactGroups();
+    }
     if (page === "profile") populateProfile();
     notify("");
   }
@@ -355,6 +359,107 @@
     });
   }
 
+  function renderPhoneLookupResults(target, groups) {
+    target.replaceChildren();
+    const entries = groups.flatMap((group) => (group.phoneResults || []).map((result) => ({ group, result })));
+    if (!entries.length) return;
+
+    entries.forEach(({ group, result }) => {
+      const card = document.createElement("article");
+      card.className = "phone-contact-card";
+      const person = result.user;
+      const displayName = person?.name || group.name || result.phone;
+      card.append(makeAvatar(displayName, person?.avatar));
+      const copy = document.createElement("span");
+      copy.className = "phone-contact-copy";
+      const name = document.createElement("strong");
+      name.textContent = displayName;
+      const status = document.createElement("small");
+      status.textContent = result.status === "registered"
+        ? `${result.phone} · Registered on Luma`
+        : result.status === "not_registered"
+          ? `${result.phone} · Not registered yet`
+          : result.status === "self"
+            ? `${result.phone} · This is your number`
+            : `${result.phone} · Use a valid phone number`;
+      copy.append(name, status);
+      card.append(copy);
+
+      const actions = document.createElement("span");
+      actions.className = "phone-contact-actions";
+      if (result.status === "registered") {
+        const existingContact = state.contacts.find((contact) => contact.id === person.id);
+        const action = document.createElement("button");
+        action.type = "button";
+        action.className = "add-person";
+        if (existingContact) {
+          action.textContent = "Message";
+          action.dataset.openConversation = existingContact.conversation_id || "";
+        } else {
+          action.textContent = "Add";
+          action.dataset.addPerson = person.id;
+        }
+        actions.append(action);
+      } else if (result.status === "not_registered") {
+        const invite = document.createElement("button");
+        invite.type = "button";
+        invite.className = "add-person";
+        invite.textContent = "Invite";
+        invite.dataset.inviteName = group.name || "";
+        actions.append(invite);
+      }
+      if (actions.childElementCount) card.append(actions);
+      target.append(card);
+    });
+  }
+
+  function renderPhoneContactGroups() {
+    renderPhoneLookupResults($("#phone-contact-results"), state.phoneContactGroups);
+  }
+
+  function looksLikePhoneSearch(query) {
+    return /^[+()\d.\-\s]+$/.test(query) && query.replace(/\D/g, "").length >= 7;
+  }
+
+  function getPhoneLookupSupport() {
+    return Boolean(
+      window.isSecureContext &&
+      navigator.contacts &&
+      typeof navigator.contacts.select === "function"
+    );
+  }
+
+  async function shareInvite(name) {
+    const url = new URL("/getstart", window.location.origin).href;
+    const message = `Join me on Luma${name ? `, ${name}` : ""}. Sign up here: ${url}`;
+    try {
+      if (typeof navigator.share === "function") {
+        await navigator.share({ title: "Join me on Luma", text: message, url });
+      } else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(message);
+        notify("Invite message copied. Share it with your contact.");
+      } else {
+        notify(message);
+      }
+    } catch (error) {
+      if (error.name !== "AbortError") notify(error.message || "Could not share the invite.", true);
+    }
+  }
+
+  async function addPerson(button) {
+    const shouldOpenConversation = Boolean(button.closest("#people-results"));
+    button.disabled = true;
+    try {
+      const { conversationId } = await api("/api/contacts", "POST", { userId: button.dataset.addPerson });
+      await loadAppData();
+      notify("Friend added. Your conversation is ready.");
+      if (shouldOpenConversation) await openConversation(conversationId);
+    } catch (error) {
+      notify(error.message, true);
+      button.disabled = false;
+    }
+  }
+
   function renderMessages(messages) {
     const target = $("#message-list");
     target.replaceChildren();
@@ -425,6 +530,7 @@
     renderStatuses();
     renderStatusesPage();
     renderContacts();
+    renderPhoneContactGroups();
     if (state.activeConversation) {
       const refreshed = conversations.find((row) => row.id === state.activeConversation.id);
       if (refreshed) state.activeConversation = { ...refreshed, messages: state.activeConversation.messages };
@@ -640,32 +746,82 @@
   $("#people-search").addEventListener("input", () => {
     clearTimeout(searchTimer);
     const query = $("#people-search").value.trim();
+    const version = ++state.peopleSearchVersion;
     if (query.length < 2) {
       renderPeopleResults([]);
       return;
     }
-    const version = ++state.peopleSearchVersion;
     searchTimer = setTimeout(async () => {
       try {
-        const { users } = await api(`/api/users/search?q=${encodeURIComponent(query)}`);
-        if (version === state.peopleSearchVersion) renderPeopleResults(users);
+        if (looksLikePhoneSearch(query)) {
+          const { results } = await api("/api/users/lookup-phones", "POST", { phones: [query] });
+          if (version === state.peopleSearchVersion) {
+            renderPhoneLookupResults($("#people-results"), [{
+              name: "",
+              phoneResults: [{ phone: query, ...results[0] }]
+            }]);
+          }
+        } else {
+          const { users } = await api(`/api/users/search?q=${encodeURIComponent(query)}`);
+          if (version === state.peopleSearchVersion) renderPeopleResults(users);
+        }
       } catch (error) {
-        notify(error.message, true);
+        if (version === state.peopleSearchVersion) notify(error.message, true);
       }
     }, 250);
   });
-  $("#people-results").addEventListener("click", async (event) => {
-    const button = event.target.closest("[data-add-person]");
+  async function handlePeopleAction(event) {
+    const button = event.target.closest("[data-add-person], [data-invite-name], [data-open-conversation]");
     if (!button) return;
-    button.disabled = true;
+    if (button.dataset.addPerson) {
+      await addPerson(button);
+    } else if (button.dataset.inviteName !== undefined) {
+      await shareInvite(button.dataset.inviteName);
+    } else {
+      await openConversation(button.dataset.openConversation);
+    }
+  }
+  $("#people-results").addEventListener("click", handlePeopleAction);
+  $("#phone-contact-results").addEventListener("click", handlePeopleAction);
+
+  const phoneContactPicker = $("#phone-contact-picker");
+  if (!getPhoneLookupSupport()) {
+    phoneContactPicker.disabled = true;
+    $("#phone-contact-support").textContent = "This browser cannot open your contacts. You can still search a phone number below.";
+  }
+  phoneContactPicker.addEventListener("click", async () => {
+    phoneContactPicker.disabled = true;
     try {
-      const { conversationId } = await api("/api/contacts", "POST", { userId: button.dataset.addPerson });
-      await loadAppData();
-      notify("Friend added. Your conversation is ready.");
-      await openConversation(conversationId);
+      const selected = await navigator.contacts.select(["name", "tel"], { multiple: true });
+      const groups = selected.map((contact) => ({
+        name: Array.isArray(contact.name) ? contact.name.find((value) => typeof value === "string" && value.trim())?.trim() || "" : "",
+        phoneResults: (Array.isArray(contact.tel) ? contact.tel : [])
+          .filter((phone) => typeof phone === "string" && phone.trim())
+          .map((phone) => ({ phone: phone.trim() }))
+      })).filter((group) => group.phoneResults.length);
+      const entries = groups.flatMap((group) => group.phoneResults);
+      if (!entries.length) {
+        $("#phone-contact-support").textContent = "No phone numbers were selected.";
+        return;
+      }
+      if (entries.length > 500) {
+        $("#phone-contact-support").textContent = "Choose no more than 500 phone numbers at a time.";
+        return;
+      }
+      const { results } = await api("/api/users/lookup-phones", "POST", {
+        phones: entries.map((entry) => entry.phone)
+      });
+      results.forEach((result) => {
+        if (entries[result.index]) entries[result.index].status = result.status;
+        if (entries[result.index] && result.user) entries[result.index].user = result.user;
+      });
+      state.phoneContactGroups = groups;
+      renderPhoneContactGroups();
+      $("#phone-contact-support").textContent = `Checked ${entries.length} selected phone number${entries.length === 1 ? "" : "s"}. Your phone contacts are not saved to Luma.`;
     } catch (error) {
-      notify(error.message, true);
-      button.disabled = false;
+      if (error.name !== "AbortError") notify(error.message || "Could not check the selected contacts.", true);
+    } finally {
+      phoneContactPicker.disabled = !getPhoneLookupSupport();
     }
   });
 
@@ -727,6 +883,8 @@
       state.socket?.disconnect();
       state.socket = null;
       state.user = null;
+      state.phoneContactGroups = [];
+      $("#phone-contact-results").replaceChildren();
       setAuthScreen("login", "You have signed out.");
     } catch (error) {
       notify(error.message, true);
