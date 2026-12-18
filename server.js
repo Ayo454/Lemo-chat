@@ -1340,11 +1340,11 @@ app.get("/api/admin/activity", requireAdminSession, async (req, res) => {
 
 app.get("/api/admin/messages", requireAdminSession, async (req, res) => {
   const messages = await db.prepare(`
-    SELECT m.id, m.body, m.created_at, u.name AS sender_name, u.email AS sender_email,
+    SELECT m.id, m.text AS body, m.created_at, u.name AS sender_name, u.email AS sender_email,
       c.id AS conversation_id, c.kind AS conversation_kind, c.name AS conversation_name
     FROM messages m
-    JOIN users u ON u.id = m.sender_id
-    JOIN conversations c ON c.id = m.conversation_id
+    LEFT JOIN users u ON u.id = m.sender_id
+    LEFT JOIN conversations c ON c.id = m.chat_id
     ORDER BY m.created_at DESC
     LIMIT 100
   `).all();
