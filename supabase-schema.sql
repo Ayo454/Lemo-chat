@@ -190,14 +190,21 @@ BEGIN
     WHERE table_schema = 'public'
       AND table_name = 'messages'
       AND column_name = 'chat_id'
-  ) AND NOT EXISTS (
-    SELECT 1
-    FROM information_schema.columns
-    WHERE table_schema = 'public'
-      AND table_name = 'messages'
-      AND column_name = 'conversation_id'
   ) THEN
-    ALTER TABLE public.messages RENAME COLUMN chat_id TO conversation_id;
+    IF NOT EXISTS (
+      SELECT 1
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'messages'
+        AND column_name = 'conversation_id'
+    ) THEN
+      ALTER TABLE public.messages RENAME COLUMN chat_id TO conversation_id;
+    ELSE
+      UPDATE public.messages
+      SET conversation_id = COALESCE(conversation_id, chat_id::TEXT)
+      WHERE conversation_id IS NULL;
+      ALTER TABLE public.messages ALTER COLUMN chat_id DROP NOT NULL;
+    END IF;
   END IF;
   IF EXISTS (
     SELECT 1
@@ -205,14 +212,21 @@ BEGIN
     WHERE table_schema = 'public'
       AND table_name = 'messages'
       AND column_name = 'text'
-  ) AND NOT EXISTS (
-    SELECT 1
-    FROM information_schema.columns
-    WHERE table_schema = 'public'
-      AND table_name = 'messages'
-      AND column_name = 'body'
   ) THEN
-    ALTER TABLE public.messages RENAME COLUMN text TO body;
+    IF NOT EXISTS (
+      SELECT 1
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'messages'
+        AND column_name = 'body'
+    ) THEN
+      ALTER TABLE public.messages RENAME COLUMN text TO body;
+    ELSE
+      UPDATE public.messages
+      SET body = COALESCE(body, text)
+      WHERE body IS NULL;
+      ALTER TABLE public.messages ALTER COLUMN text DROP NOT NULL;
+    END IF;
   END IF;
 END;
 $migration$;
