@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101713">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Administrator sign in — Luma Control</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/admin-login.css">
+    <script src="/admin-login.js" defer></script>
+  </head>
+  <body>
+    <main class="login-shell">
+      <section class="login-card" aria-labelledby="login-title">
+        <p class="brand"><span aria-hidden="true">✳</span> LUMA <small>CONTROL</small></p>
+        <p class="eyebrow">PRIVATE ADMIN SPACE</p>
+        <h1 id="login-title">Administrator sign in</h1>
+        <p class="description">Sign in with the administrator credentials configured for this service.</p>
+        <form id="admin-login-form">
+          <label for="admin-email">Administrator email</label>
+          <input id="admin-email" name="email" type="email" autocomplete="username" required>
+          <label for="admin-password">Password</label>
+          <input id="admin-password" name="password" type="password" autocomplete="current-password" required>
+          <button type="submit">Sign in <span aria-hidden="true">→</span></button>
+          <p id="login-notice" class="login-notice" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+    </main>
+  </body>
+</html>

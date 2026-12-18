@@ -34,6 +34,8 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || "0.0.0.0";
 const SESSION_COOKIE = "luma.sid";
 const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+const ADMIN_SESSION_COOKIE = "luma.admin.sid";
+const ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
 const MAX_IMAGE_DATA_LENGTH = 7 * 1024 * 1024;
@@ -137,6 +139,63 @@ async function getUserFromCookieHeader(header) {
   return user && !user.suspended ? user : null;
 }
 
+function adminCredentialsConfigured() {
+  return Boolean(ADMIN_EMAIL) && ADMIN_PASSWORD.length >= 12 && ADMIN_PASSWORD.length <= 128;
+}
+
+function adminSessionSignature(payload) {
+  return crypto.createHmac("sha256", ADMIN_PASSWORD).update(payload).digest("base64url");
+}
+
+function getAdminFromCookieHeader(header) {
+  if (!adminCredentialsConfigured()) return null;
+  const token = parseCookies(header)[ADMIN_SESSION_COOKIE];
+  if (!token || token.length > 256 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/.test(token)) return null;
+  const [payload, signature] = token.split(".");
+  if (!safeEqual(signature, adminSessionSignature(payload))) return null;
+
+  const decoded = Buffer.from(payload, "base64url").toString("utf8");
+  const separator = decoded.indexOf(".");
+  if (separator < 0) return null;
+  const expiresAt = Number(decoded.slice(0, separator));
+  const nonce = decoded.slice(separator + 1);
+  if (
+    !Number.isSafeInteger(expiresAt) ||
+    expiresAt <= now() ||
+    expiresAt > now() + ADMIN_SESSION_TTL_MS + 60_000 ||
+    !/^[A-Za-z0-9_-]{43}$/.test(nonce)
+  ) return null;
+  return { email: ADMIN_EMAIL };
+}
+
+function createAdminSession(res) {
+  const expiresAt = now() + ADMIN_SESSION_TTL_MS;
+  const nonce = crypto.randomBytes(32).toString("base64url");
+  const payload = Buffer.from(`${expiresAt}.${nonce}`).toString("base64url");
+  const token = `${payload}.${adminSessionSignature(payload)}`;
+  const secure = process.env.COOKIE_SECURE === "true" || process.env.NODE_ENV === "production";
+  res.setHeader("Set-Cookie", [
+    `${ADMIN_SESSION_COOKIE}=${encodeURIComponent(token)}`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Lax",
+    `Max-Age=${Math.floor(ADMIN_SESSION_TTL_MS / 1000)}`,
+    secure ? "Secure" : ""
+  ].filter(Boolean).join("; "));
+}
+
+function clearAdminSession(res) {
+  const secure = process.env.COOKIE_SECURE === "true" || process.env.NODE_ENV === "production";
+  res.setHeader("Set-Cookie", [
+    `${ADMIN_SESSION_COOKIE}=`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Lax",
+    "Max-Age=0",
+    secure ? "Secure" : ""
+  ].filter(Boolean).join("; "));
+}
+
 async function requireAuth(req, res, next) {
   try {
     const user = await getUserFromCookieHeader(req.headers.cookie);
@@ -148,10 +207,13 @@ async function requireAuth(req, res, next) {
   }
 }
 
-function requireAdmin(req, res, next) {
-  if (!req.user || req.user.role !== "admin") {
-    return res.status(403).json({ error: "Administrator access is required." });
+function requireAdminSession(req, res, next) {
+  if (!adminCredentialsConfigured()) {
+    return res.status(503).json({ error: "Administrator sign-in is not configured. Set ADMIN_EMAIL and a 12- to 128-character ADMIN_PASSWORD in the server environment." });
   }
+  const admin = getAdminFromCookieHeader(req.headers.cookie);
+  if (!admin) return res.status(401).json({ error: "Administrator sign-in required." });
+  req.admin = admin;
   next();
 }
 
@@ -271,6 +333,10 @@ async function logActivity(actorId, action, entityType = null, entityId = null, 
     INSERT INTO activity_logs (actor_id, action, entity_type, entity_id, details, created_at)
     VALUES (?, ?, ?, ?, ?, ?)
   `).run(actorId, action, entityType, entityId, JSON.stringify(details), now());
+}
+
+async function logAdminActivity(admin, action, entityType = null, entityId = null, details = {}) {
+  await logActivity(null, action, entityType, entityId, { ...details, adminEmail: admin.email });
 }
 
 async function isMember(conversationId, userId) {
@@ -581,9 +647,6 @@ app.post("/api/auth/login", requireSameOrigin, limitAuthAttempts, async (req, re
     return res.status(401).json({ error: "Email or password is incorrect." });
   }
   if (user.suspended) return res.status(403).json({ error: "This account has been disabled. Contact the site administrator." });
-  if (user.role === "admin") {
-    return res.status(403).json({ error: "Use the administrator sign-in page." });
-  }
   await createSession(user.id, res);
   await logActivity(user.id, "auth.login", "user", user.id);
   res.json({ user: publicUser(user) });
@@ -592,8 +655,8 @@ app.post("/api/auth/login", requireSameOrigin, limitAuthAttempts, async (req, re
 app.post("/api/admin/login", requireSameOrigin, limitAuthAttempts, async (req, res) => {
   const email = typeof req.body.email === "string" ? req.body.email.trim().toLowerCase() : "";
   const password = typeof req.body.password === "string" ? req.body.password : "";
-  if (!ADMIN_EMAIL || ADMIN_PASSWORD.length < 12) {
-    return res.status(503).json({ error: "Administrator sign-in is not configured. Set ADMIN_EMAIL and a 12-character-or-longer ADMIN_PASSWORD in the server environment." });
+  if (!adminCredentialsConfigured()) {
+    return res.status(503).json({ error: "Administrator sign-in is not configured. Set ADMIN_EMAIL and a 12- to 128-character ADMIN_PASSWORD in the server environment." });
   }
   if (email.length > 254 || password.length > 128) {
     return res.status(401).json({ error: "Email or password is incorrect." });
@@ -601,16 +664,16 @@ app.post("/api/admin/login", requireSameOrigin, limitAuthAttempts, async (req, r
   if (email !== ADMIN_EMAIL || !safeEqual(password, ADMIN_PASSWORD)) {
     return res.status(401).json({ error: "Email or password is incorrect." });
   }
-  const user = await db.prepare("SELECT * FROM users WHERE email = ?").get(ADMIN_EMAIL);
-  if (!user || user.role !== "admin" || user.suspended) {
-    return res.status(401).json({ error: "Email or password is incorrect." });
-  }
-  await createSession(user.id, res);
-  await logActivity(user.id, "auth.admin_login", "user", user.id);
-  res.json({ user: publicUser(user) });
+  createAdminSession(res);
+  res.json({ admin: { email: ADMIN_EMAIL } });
 });
 
 app.get("/api/auth/me", requireAuth, (req, res) => res.json({ user: publicUser(req.user) }));
+app.get("/api/admin/me", requireAdminSession, (req, res) => res.json({ admin: req.admin }));
+app.post("/api/admin/logout", requireSameOrigin, (req, res) => {
+  clearAdminSession(res);
+  res.json({ ok: true });
+});
 
 app.get("/api/billing/me", requireAuth, async (req, res) => {
   const [usage, priceValue, currencyValue, pendingPlan] = await Promise.all([
@@ -1095,7 +1158,7 @@ app.post("/api/feedback", requireAuth, requireSameOrigin, async (req, res) => {
   res.status(201).json({ ok: true });
 });
 
-app.get("/api/admin/overview", requireAuth, requireAdmin, async (req, res) => {
+app.get("/api/admin/overview", requireAdminSession, async (req, res) => {
   const [users, conversations, messages, statuses, sessions, activity] = await Promise.all([
     db.prepare("SELECT COUNT(*) AS count FROM users").get(),
     db.prepare("SELECT COUNT(*) AS count FROM conversations").get(),
@@ -1123,7 +1186,7 @@ app.get("/api/admin/overview", requireAuth, requireAdmin, async (req, res) => {
   });
 });
 
-app.get("/api/admin/users", requireAuth, requireAdmin, async (req, res) => {
+app.get("/api/admin/users", requireAdminSession, async (req, res) => {
   const query = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
   const pattern = `%${query.replace(/[%_]/g, "\\$&")}%`;
   const users = await db.prepare(`
@@ -1137,7 +1200,7 @@ app.get("/api/admin/users", requireAuth, requireAdmin, async (req, res) => {
   res.json({ users: users.map((user) => ({ ...user, messages_sent: Number(user.messages_sent) })) });
 });
 
-app.get("/api/admin/billing-settings", requireAuth, requireAdmin, async (req, res) => {
+app.get("/api/admin/billing-settings", requireAdminSession, async (req, res) => {
   const [priceValue, currencyValue] = await Promise.all([
     getBillingSetting("plan_price_minor"),
     getBillingSetting("currency")
@@ -1151,7 +1214,7 @@ app.get("/api/admin/billing-settings", requireAuth, requireAdmin, async (req, re
   });
 });
 
-app.put("/api/admin/billing-settings", requireAuth, requireAdmin, requireSameOrigin, async (req, res) => {
+app.put("/api/admin/billing-settings", requireAdminSession, requireSameOrigin, async (req, res) => {
   const planPriceMinor = getAmountMinor(req.body.planPrice);
   const currency = validCurrency(req.body.currency);
   if (!planPriceMinor) return res.status(400).json({ error: "Enter a plan price greater than zero." });
@@ -1163,14 +1226,14 @@ app.put("/api/admin/billing-settings", requireAuth, requireAdmin, requireSameOri
     ON CONFLICT (setting_key) DO UPDATE
     SET setting_value = excluded.setting_value, updated_by = excluded.updated_by, updated_at = excluded.updated_at
   `).run(
-    "plan_price_minor", String(planPriceMinor), req.user.id, timestamp,
-    "currency", currency, req.user.id, timestamp
+    "plan_price_minor", String(planPriceMinor), null, timestamp,
+    "currency", currency, null, timestamp
   );
-  await logActivity(req.user.id, "billing.settings_updated", "billing", "plan", { planPriceMinor, currency });
+  await logAdminActivity(req.admin, "billing.settings_updated", "billing", "plan", { planPriceMinor, currency });
   res.json({ planPriceMinor, currency });
 });
 
-app.get("/api/admin/phone-numbers", requireAuth, requireAdmin, async (req, res) => {
+app.get("/api/admin/phone-numbers", requireAdminSession, async (req, res) => {
   const numbers = await db.prepare(`
     SELECT p.id, p.phone_e164 AS phone, p.country_code AS "countryCode", p.country_name AS "countryName",
       p.price_minor AS "priceMinor", p.currency, p.status, p.assigned_user_id AS "assignedUserId",
@@ -1183,7 +1246,7 @@ app.get("/api/admin/phone-numbers", requireAuth, requireAdmin, async (req, res) 
   res.json({ numbers });
 });
 
-app.post("/api/admin/phone-numbers", requireAuth, requireAdmin, requireSameOrigin, async (req, res) => {
+app.post("/api/admin/phone-numbers", requireAdminSession, requireSameOrigin, async (req, res) => {
   const countryCode = typeof req.body.countryCode === "string" ? req.body.countryCode.toUpperCase() : "";
   const parsedPhone = parseInternationalPhone(req.body.phone, countryCode);
   const priceMinor = getAmountMinor(req.body.price);
@@ -1201,16 +1264,16 @@ app.post("/api/admin/phone-numbers", requireAuth, requireAdmin, requireSameOrigi
       INSERT INTO phone_numbers (
         id, phone_e164, country_code, country_name, price_minor, currency, status, created_by, created_at, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, 'available', ?, ?, ?)
-    `).run(id, parsedPhone.number, countryCode, countryName, priceMinor, currency, req.user.id, timestamp, timestamp);
+    `).run(id, parsedPhone.number, countryCode, countryName, priceMinor, currency, null, timestamp, timestamp);
   } catch (error) {
     if (error.code === "23505") return res.status(409).json({ error: "That phone number is already in the inventory." });
     throw error;
   }
-  await logActivity(req.user.id, "phone_number.added", "phone_number", id, { countryCode, currency, priceMinor });
+  await logAdminActivity(req.admin, "phone_number.added", "phone_number", id, { countryCode, currency, priceMinor });
   res.status(201).json({ id, phone: parsedPhone.number, countryCode, countryName, priceMinor, currency, status: "available" });
 });
 
-app.patch("/api/admin/phone-numbers/:numberId", requireAuth, requireAdmin, requireSameOrigin, async (req, res) => {
+app.patch("/api/admin/phone-numbers/:numberId", requireAdminSession, requireSameOrigin, async (req, res) => {
   const number = await db.prepare("SELECT * FROM phone_numbers WHERE id = ?").get(req.params.numberId);
   if (!number) return res.status(404).json({ error: "Phone number was not found." });
   if (typeof req.body.active === "boolean") {
@@ -1220,7 +1283,7 @@ app.patch("/api/admin/phone-numbers/:numberId", requireAuth, requireAdmin, requi
     const status = req.body.active ? "available" : "inactive";
     await db.prepare("UPDATE phone_numbers SET status = ?, updated_at = ? WHERE id = ?")
       .run(status, now(), number.id);
-    await logActivity(req.user.id, req.body.active ? "phone_number.enabled" : "phone_number.disabled", "phone_number", number.id);
+    await logAdminActivity(req.admin, req.body.active ? "phone_number.enabled" : "phone_number.disabled", "phone_number", number.id);
     return res.json({ id: number.id, status });
   }
   if (req.body.release !== true) return res.status(400).json({ error: "Choose whether to enable, disable or release this number." });
@@ -1239,11 +1302,11 @@ app.patch("/api/admin/phone-numbers/:numberId", requireAuth, requireAdmin, requi
     SET status = 'available', assigned_user_id = NULL, rental_expires_at = NULL, updated_at = ?
     WHERE id = ?
   `).run(now(), number.id);
-  await logActivity(req.user.id, "phone_number.released", "phone_number", number.id);
+  await logAdminActivity(req.admin, "phone_number.released", "phone_number", number.id);
   res.json({ id: number.id, status: "available" });
 });
 
-app.patch("/api/admin/users/:userId", requireAuth, requireAdmin, requireSameOrigin, async (req, res) => {
+app.patch("/api/admin/users/:userId", requireAdminSession, requireSameOrigin, async (req, res) => {
   const { userId } = req.params;
   const suspended = req.body.suspended;
   if (typeof suspended !== "boolean") {
@@ -1251,19 +1314,19 @@ app.patch("/api/admin/users/:userId", requireAuth, requireAdmin, requireSameOrig
   }
   const target = await db.prepare("SELECT id, role FROM users WHERE id = ?").get(userId);
   if (!target) return res.status(404).json({ error: "User not found." });
-  if (target.id === req.user.id || target.role === "admin") {
-    return res.status(400).json({ error: "Administrators cannot suspend themselves or another administrator." });
+  if (target.role === "admin") {
+    return res.status(400).json({ error: "Administrator accounts cannot be suspended here." });
   }
   await db.prepare("UPDATE users SET suspended = ? WHERE id = ?").run(suspended, userId);
   if (suspended) {
     const sockets = await io.in(`user:${userId}`).fetchSockets();
     sockets.forEach((socket) => socket.disconnect(true));
   }
-  await logActivity(req.user.id, suspended ? "user.suspended" : "user.unsuspended", "user", userId);
+  await logAdminActivity(req.admin, suspended ? "user.suspended" : "user.unsuspended", "user", userId);
   res.json({ userId, suspended });
 });
 
-app.get("/api/admin/activity", requireAuth, requireAdmin, async (req, res) => {
+app.get("/api/admin/activity", requireAdminSession, async (req, res) => {
   const activity = await db.prepare(`
     SELECT a.id, a.action, a.entity_type, a.entity_id, a.details, a.created_at,
       u.name AS actor_name, u.email AS actor_email
@@ -1275,7 +1338,7 @@ app.get("/api/admin/activity", requireAuth, requireAdmin, async (req, res) => {
   res.json({ activity });
 });
 
-app.get("/api/admin/messages", requireAuth, requireAdmin, async (req, res) => {
+app.get("/api/admin/messages", requireAdminSession, async (req, res) => {
   const messages = await db.prepare(`
     SELECT m.id, m.body, m.created_at, u.name AS sender_name, u.email AS sender_email,
       c.id AS conversation_id, c.kind AS conversation_kind, c.name AS conversation_name
@@ -1288,7 +1351,7 @@ app.get("/api/admin/messages", requireAuth, requireAdmin, async (req, res) => {
   res.json({ messages });
 });
 
-app.get("/api/admin/statuses", requireAuth, requireAdmin, async (req, res) => {
+app.get("/api/admin/statuses", requireAdminSession, async (req, res) => {
   const statuses = await db.prepare(`
     SELECT s.id, s.text, s.audience, s.created_at, s.expires_at,
       u.id AS user_id, u.name AS user_name, u.email AS user_email
@@ -1328,14 +1391,10 @@ app.get(/^\/([a-z0-9-]+)\.html$/i, (req, res) => {
   res.redirect(308, `${target}${req.url.slice(req.path.length)}`);
 });
 app.get("/admin/login", (req, res) => res.redirect(308, "/admin"));
-app.get("/admin", async (req, res, next) => {
-  try {
-    const user = await getUserFromCookieHeader(req.headers.cookie);
-    if (!user || user.role !== "admin") return res.sendFile(path.join(ROOT, "getstart.html"));
-    return res.sendFile(path.join(ROOT, "admin.html"));
-  } catch (error) {
-    next(error);
-  }
+app.get("/admin", (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const page = getAdminFromCookieHeader(req.headers.cookie) ? "admin.html" : "admin-login.html";
+  res.sendFile(path.join(ROOT, page));
 });
 app.get("/index", (req, res) => res.redirect(308, "/"));
 app.get(/^\/([a-z0-9-]+)$/i, (req, res, next) => {

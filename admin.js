@@ -43,7 +43,7 @@
     });
     const data = await response.json().catch(() => ({}));
     if (response.status === 401) {
-      window.location.href = "/getstart";
+      window.location.href = "/admin";
       throw new Error("Please sign in again.");
     }
     if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
@@ -56,7 +56,7 @@
       return;
     }
     target.innerHTML = rows.map((row) => {
-      const actor = row.actor_name || row.actor_email || "System";
+      const actor = row.actor_name || row.actor_email || row.details?.adminEmail || "System";
       const details = row.details && Object.keys(row.details).length
         ? ` · ${JSON.stringify(row.details)}`
         : "";
@@ -339,16 +339,15 @@
 
   $("#logout-button").addEventListener("click", async () => {
     try {
-      await api("/api/auth/logout", { method: "POST" });
-      window.location.href = "/getstart";
+      await api("/api/admin/logout", { method: "POST" });
+      window.location.href = "/admin";
     } catch (error) {
       showNotice(error.message);
     }
   });
 
-  api("/api/auth/me").then(({ user }) => {
-    if (user.role !== "admin") throw new Error("Administrator access is required.");
-    $("#admin-name").textContent = user.name;
+  api("/api/admin/me").then(({ admin }) => {
+    $("#admin-name").textContent = admin.email;
     return loadOverview();
   }).catch((error) => showNotice(error.message));
 })();

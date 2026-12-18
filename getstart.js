@@ -6,13 +6,11 @@ const formStatus = document.querySelector(".form-status");
 const verificationEmail = document.querySelector("#verification-email");
 const verificationForm = document.querySelector("#verification-panel");
 const verificationCode = document.querySelector("#verification-code");
-const requestedNextPage = new URLSearchParams(window.location.search).get("next");
-const adminLoginMode = ["/admin", "/admin/login"].includes(window.location.pathname) || requestedNextPage === "/admin";
 let pendingEmail = "";
 let introTimer;
 
-function postAuthDestination(user) {
-  return adminLoginMode && user?.role === "admin" ? "/admin" : "/dahbord";
+function postAuthDestination() {
+  return "/dahbord";
 }
 
 function setMode(mode) {
@@ -26,7 +24,7 @@ function setMode(mode) {
     form.hidden = form.dataset.form !== mode;
   });
 
-  if (formTabs) formTabs.hidden = mode === "verify" || adminLoginMode;
+  if (formTabs) formTabs.hidden = mode === "verify";
   if (formStatus) {
     formStatus.textContent = "";
     formStatus.classList.remove("is-success");
@@ -53,15 +51,6 @@ function showVerification(email, message = "Enter the code from your email to fi
   if (formStatus) formStatus.textContent = message;
   verificationCode.value = "";
   verificationCode.focus({ preventScroll: true });
-}
-
-if (adminLoginMode) {
-  const registerTab = modeTabs.find((tab) => tab.dataset.mode === "register");
-  if (registerTab) registerTab.hidden = true;
-  document.title = "Administrator sign in — Luma";
-  document.querySelector(".form-card .form-eyebrow").textContent = "PRIVATE ADMIN ACCESS";
-  document.querySelector("#form-title").textContent = "Administrator sign in";
-  document.querySelector('#login-panel [type="submit"]').firstChild.textContent = "Administrator sign in ";
 }
 
 function startIntro() {
@@ -108,9 +97,7 @@ accountForms.filter((form) => form.dataset.form !== "verify").forEach((form) => 
     const submitButton = form.querySelector('[type="submit"]');
     const formData = new FormData(form);
     const payload = Object.fromEntries(formData.entries());
-    const endpoint = adminLoginMode
-      ? "/api/admin/login"
-      : form.dataset.form === "register" ? "/api/auth/register" : "/api/auth/login";
+    const endpoint = form.dataset.form === "register" ? "/api/auth/register" : "/api/auth/login";
     submitButton.disabled = true;
     if (formStatus) formStatus.textContent = "Connecting to your Luma account...";
 
@@ -131,12 +118,8 @@ accountForms.filter((form) => form.dataset.form !== "verify").forEach((form) => 
         showVerification(result.email);
         return;
       }
-      if (adminLoginMode && result.user?.role !== "admin") {
-        if (formStatus) formStatus.textContent = "Administrator access is required.";
-        return;
-      }
       sessionStorage.removeItem("luma.pendingEmail");
-      window.location.assign(postAuthDestination(result.user));
+      window.location.assign(postAuthDestination());
     } catch (error) {
       if (formStatus) {
         formStatus.textContent = error instanceof Error
@@ -171,10 +154,10 @@ verificationForm?.addEventListener("submit", async (event) => {
         formStatus.classList.add("is-success");
         formStatus.textContent = "Your email is verified, but we could not send the welcome email. Opening your account...";
       }
-      window.setTimeout(() => window.location.assign(postAuthDestination(result.user)), 1400);
+      window.setTimeout(() => window.location.assign(postAuthDestination()), 1400);
       return;
     }
-    window.location.assign(postAuthDestination(result.user));
+    window.location.assign(postAuthDestination());
   } catch (error) {
     if (formStatus) formStatus.textContent = error instanceof Error ? error.message : "Could not verify this email.";
   } finally {
@@ -213,8 +196,7 @@ document.querySelector("#change-verification-email")?.addEventListener("click", 
 });
 
 const savedEmail = sessionStorage.getItem("luma.pendingEmail");
-if (adminLoginMode) showForm("login");
-else if (savedEmail) showVerification(savedEmail, "Enter the 6-digit code we sent to continue.");
+if (savedEmail) showVerification(savedEmail, "Enter the 6-digit code we sent to continue.");
 else startIntro();
 window.populateCountrySelect(document.querySelector("#register-country"))
   .catch((error) => { if (formStatus) formStatus.textContent = error.message; });
